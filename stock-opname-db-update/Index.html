@@ -312,6 +312,8 @@
     .grid-3 { display: grid; grid-template-columns: 1.25fr 1fr 1.25fr; gap: 18px; }
     .grid-2 { display: grid; grid-template-columns: 1.6fr 1fr; gap: 18px; align-items: start; }
 
+    .grid-3 > *, .grid-2 > * { min-width: 0; }
+
     .kv { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; font-size: 13.5px; }
     .kv dt { color: var(--muted); }
     .kv dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; min-width: 0; }
@@ -350,6 +352,10 @@
     .badge-warning { background: var(--warning-soft); color: #B45309; }
     .badge-info { background: var(--secondary-soft); color: #1D4ED8; }
     .badge-muted { background: #F1F5F9; color: #475569; }
+    .badge-food { background: #FFF7ED; color: #C2410C; }
+    .badge-beverage { background: var(--accent-soft); color: #0E7490; }
+    .badge-other { background: #EEF2FF; color: #4338CA; }
+    .badge-merch { background: #FDF2F8; color: #BE185D; }
 
     .alert { display: flex; gap: 12px; padding: 14px 16px; border-radius: 12px; border: 1px solid; font-size: 13.5px; }
     .alert svg.lucide { margin-top: 1px; }
@@ -438,6 +444,26 @@
     .tbl .c-name { min-width: 240px; overflow-wrap: anywhere; }
     .tbl .c-conv { min-width: 220px; color: #334155; overflow-wrap: anywhere; }
     .tbl .c-status { width: 150px; }
+    .tbl .c-act { position: sticky; right: 0; width: 92px; background: var(--surface); box-shadow: -8px 0 12px -12px rgba(15, 23, 42, .35); }
+    .tbl thead .c-act { background: #F8FAFC; }
+    #dbTbl { min-width: 900px; }
+    .head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .mode-list { display: grid; gap: 10px; margin: 14px 0; }
+    .mode { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; }
+    .mode:has(input:checked) { border-color: var(--secondary); background: var(--secondary-soft); }
+    .mode input { margin: 3px 0 0; width: 16px; height: 16px; accent-color: var(--secondary); flex-shrink: 0; }
+    .mode b { display: block; color: var(--text); }
+    .mode small { color: var(--muted); font-size: 12.5px; }
+    .change-list { max-height: 230px; overflow-y: auto; border: 1px solid var(--border-2); border-radius: 12px; font-size: 13px; }
+    .change-list > div { padding: 10px 14px; border-bottom: 1px solid var(--border-2); overflow-wrap: anywhere; }
+    .change-list > div:last-child { border-bottom: 0; }
+    .change-list del { color: #B91C1C; text-decoration-color: rgba(185, 28, 28, .5); }
+    .change-list ins { color: #15803D; text-decoration: none; font-weight: 600; }
+    .textarea { width: 100%; min-height: 96px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; font: inherit; color: inherit; resize: vertical; outline: none; }
+    .textarea:focus { border-color: var(--secondary); box-shadow: 0 0 0 4px rgba(37, 99, 235, .12); }
+    .rcv-ref { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; margin-top: 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border-2); font-size: 13px; }
+    .rcv-ref > div { min-width: 0; flex: 1 1 200px; overflow-wrap: anywhere; }
     .tbl .diff { color: var(--secondary); font-weight: 600; }
     .tbl small.note { display: block; color: #B45309; font-size: 11.5px; margin-top: 2px; }
     .tbl-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
@@ -618,6 +644,10 @@
       .login-top, .login-form { padding-left: 22px; padding-right: 22px; }
       #toastRoot { left: 14px; right: 14px; top: 14px; bottom: auto; max-width: none; }
       .tbl-foot { justify-content: center; }
+      /* Nama item harus langsung terbaca di samping tombol Edit; kategori sudah ada di filter. */
+      #dbTbl { min-width: 720px; }
+      #dbTbl th:nth-child(-n+2), #dbTbl tr > td:nth-child(-n+2):not([colspan]) { display: none; }
+      #dbTbl .c-name { min-width: 190px; width: 190px; }
     }
     @media (max-width: 380px) {
       .stats { grid-template-columns: 1fr; }
@@ -732,13 +762,52 @@
             </div>
           </div>
 
+          <div class="card section-gap" id="dbCard">
+            <div class="card-head">
+              <div><h3>Data DB ITEM SO</h3><p>Dimuat: <span id="dbLoadedAt">-</span></p></div>
+              <div class="head-actions">
+                <button class="btn btn-primary btn-sm" id="btnSync"><span class="spinner"></span><i class="btn-icon" data-lucide="refresh-cw"></i>Sinkronkan dengan RCV</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="toolbar">
+                <div class="seg" id="dbFilter">
+                  <button class="active" data-filter="all">Semua<span class="cnt" data-cnt="all">0</span></button>
+                  <button data-filter="food">Food<span class="cnt" data-cnt="food">0</span></button>
+                  <button data-filter="beverage">Beverage<span class="cnt" data-cnt="beverage">0</span></button>
+                  <button data-filter="other">Other<span class="cnt" data-cnt="other">0</span></button>
+                  <button data-filter="merch">Merchandise<span class="cnt" data-cnt="merch">0</span></button>
+                  <button data-filter="none" class="hidden">Tanpa Kategori<span class="cnt" data-cnt="none">0</span></button>
+                </div>
+              </div>
+              <div class="toolbar">
+                <div class="search-wrap"><i data-lucide="search"></i><input class="search" id="dbSearch" type="search" placeholder="Cari kode, nama item, atau UOM…" autocomplete="off"></div>
+                <select class="select" id="dbStatus" aria-label="Filter status">
+                  <option value="all">Semua status</option>
+                  <option value="matched">Matched</option>
+                  <option value="notmatched">Not Matched</option>
+                  <option value="empty">UOM kosong</option>
+                  <option value="diff">Berbeda dari RCV</option>
+                </select>
+                <select class="select" id="dbSize" aria-label="Jumlah baris per halaman"><option value="10">10 / halaman</option><option value="25" selected>25 / halaman</option><option value="50">50 / halaman</option><option value="100">100 / halaman</option></select>
+              </div>
+              <div class="table-wrap">
+                <table class="tbl" id="dbTbl">
+                  <thead><tr><th class="c-no">No</th><th>Kategori</th><th>Nama Item</th><th>UOM &gt; Alt UOM</th><th class="c-status">Status RCV</th><th class="c-act">Aksi</th></tr></thead>
+                  <tbody id="dbBody"></tbody>
+                </table>
+              </div>
+              <div class="tbl-foot"><span id="dbTblInfo">-</span><div class="pager" id="dbPager"></div></div>
+            </div>
+          </div>
+
           <div class="grid-3 section-gap">
             <div class="card">
               <div class="card-head"><div><h3>Update Terakhir</h3><p>Proses update berhasil terakhir</p></div><span id="lastStatusBadge"></span></div>
               <div class="card-body" id="lastUpdateBox"><div class="empty"><div class="e-icon"><i data-lucide="inbox"></i></div><b>Memuat…</b></div></div>
             </div>
             <div class="card">
-              <div class="card-head"><div><h3>Rasio Kecocokan RCV</h3><p>Item unik upload terakhir</p></div></div>
+              <div class="card-head"><div><h3>Rasio Kecocokan RCV</h3><p>Kondisi DB ITEM SO saat ini</p></div></div>
               <div class="card-body">
                 <div class="donut-wrap">
                   <div class="donut" id="donut" style="--p:0"><span id="donutPct">0%</span></div>
@@ -897,7 +966,7 @@
         <section class="view" id="view-history">
           <div class="card" id="snapshotCard">
             <div class="card-head">
-              <div><h3>Snapshot Pemulihan</h3><p>Salinan kolom A:B DB ITEM SO sebelum update terakhir</p></div>
+              <div><h3>Snapshot Pemulihan</h3><p>Salinan kolom A:B sebelum upload atau sinkronisasi terakhir</p></div>
               <button class="btn btn-danger-outline btn-sm" id="btnRestore" disabled><span class="spinner"></span><i class="btn-icon" data-lucide="archive-restore"></i>Pulihkan Snapshot</button>
             </div>
             <div class="card-body"><div class="file-tags" id="snapshotInfo"><span class="badge badge-muted">Memuat…</span></div></div>
@@ -918,6 +987,8 @@
                   <button class="active" data-filter="all">Semua</button>
                   <button data-filter="ok">Berhasil</button>
                   <button data-filter="fail">Gagal</button>
+                  <button data-filter="sync">Sinkron RCV</button>
+                  <button data-filter="edit">Edit Manual</button>
                   <button data-filter="restore">Pemulihan</button>
                 </div>
                 <select class="select" id="hiSize" aria-label="Jumlah baris per halaman"><option value="10">10 / halaman</option><option value="25" selected>25 / halaman</option><option value="50">50 / halaman</option></select>
@@ -966,6 +1037,9 @@
                   <ul class="rules">
                     <li><span class="r-icon"><i data-lucide="check"></i></span><div>Hanya kolom A &amp; B DB ITEM SO yang diubah. Sheet, kolom, dan format lain tidak disentuh.</div></li>
                     <li><span class="r-icon"><i data-lucide="triangle-alert"></i></span><div>Item yang tidak ada di RCV tetap ditulis di kolom A, kolom B dikosongkan, dan masuk laporan NOT MATCHED.</div></li>
+                    <li><span class="r-icon"><i data-lucide="refresh-cw"></i></span><div><b>Sinkronkan dengan RCV</b> (Dashboard) memperbarui kolom B tanpa upload Excel. Item yang tidak punya konversi di RCV tidak diubah.</div></li>
+                    <li><span class="r-icon"><i data-lucide="pencil"></i></span><div>Tombol <b>Edit</b> di tabel dashboard mengubah UOM &gt; Alt UOM satu item. Hasil edit dapat tertimpa oleh sinkronisasi semua item atau upload Excel berikutnya.</div></li>
+                    <li><span class="r-icon"><i data-lucide="layers"></i></span><div>Kategori dari awalan kode: <code>IF</code> Food, <code>IB</code> Beverage, <code>IO</code> Other, <code>IM</code> Merchandise.</div></li>
                     <li><span class="r-icon"><i data-lucide="rotate-ccw"></i></span><div>Jika penulisan gagal, database dikembalikan otomatis ke kondisi sebelum update.</div></li>
                     <li><span class="r-icon"><i data-lucide="lock"></i></span><div>Sesi login berakhir otomatis setelah tidak aktif. Login ulang tidak menghapus file yang sedang dipilih.</div></li>
                   </ul>
@@ -975,7 +1049,7 @@
           </div>
         </section>
       </main>
-      <footer class="footer">STOCK OPNAME DATABASE · <span id="appVersion">v1.0.0</span> · Google Apps Script</footer>
+      <footer class="footer">STOCK OPNAME DATABASE · <span id="appVersion">v1.1.0</span> · Google Apps Script</footer>
     </div>
   </div>
 
@@ -1193,14 +1267,22 @@
           if (e.target === el && dismissible) return close(null);
           if (e.target.closest('[data-close]')) return close(null);
           const b = e.target.closest('[data-idx]');
-          if (b) close(actions[Number(b.dataset.idx)].value);
+          if (!b) return;
+          const action = actions[Number(b.dataset.idx)];
+          if (!action.run) return close(action.value);
+          // Aksi async: modal tetap terbuka sampai run() mengembalikan true.
+          if (b.disabled) return;
+          b.disabled = true;
+          Promise.resolve(action.run(el)).then((done) => { if (done) close(action.value); else b.disabled = false; });
         });
         document.addEventListener('keydown', onKey);
         $('#modalRoot').appendChild(el);
         stack.push(entry);
         document.body.classList.add('modal-open');
         refreshIcons(el);
+        if (o.onMount) o.onMount(el);
         requestAnimationFrame(() => el.classList.add('show'));
+        if (o.noFocus) return;
         // Aksi berisiko: fokus awal ke tombol Batal agar Enter tidak langsung mengeksekusi.
         const risky = (o.tone === 'danger' || o.tone === 'warning') && actions.length > 1;
         const focusBtn = el.querySelector('.modal-actions .btn:' + (risky ? 'first-child' : 'last-child'));
@@ -1231,6 +1313,7 @@
       NOT_CONFIGURED: 'Hubungi administrator untuk memeriksa konfigurasi Script Properties.',
       SHEET_NOT_FOUND: 'Pastikan nama sheet pada spreadsheet database tidak diubah.',
       INVALID_STRUCTURE: 'Pastikan header sheet sesuai struktur yang ditetapkan.',
+      DATA_CHANGED: 'Tidak ada data yang diubah.',
       PREVIEW_MISMATCH: 'Klik Preview Data kembali sebelum menjalankan update.',
       NO_GAS: 'Buka aplikasi melalui URL deployment Web App.'
     };
@@ -1366,9 +1449,9 @@
       if (wrap && wrap.getBoundingClientRect().top < 0) wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   }
-  TableCtl.prototype.setData = function (data) {
+  TableCtl.prototype.setData = function (data, keepPage) {
     this.data = data || [];
-    this.page = 1;
+    if (!keepPage) this.page = 1;
     this.render();
   };
   TableCtl.prototype.reset = function () {
@@ -1446,7 +1529,7 @@
   const historyTable = new TableCtl({
     body: '#hiBody', info: '#hiInfo', pager: '#hiPager', search: '#hiSearch', size: '#hiSize', filterGroup: '#hiFilter', cols: 11,
     emptyTitle: 'Belum ada riwayat', emptyText: 'Riwayat akan muncul setelah proses update pertama.',
-    filterFn: (r, f) => f === 'all' || (f === 'ok' && r.status === 'BERHASIL') || (f === 'fail' && r.status === 'GAGAL') || (f === 'restore' && r.status === 'PEMULIHAN SNAPSHOT'),
+    filterFn: (r, f) => f === 'all' || (f === 'ok' && r.status === 'BERHASIL') || (f === 'fail' && r.status === 'GAGAL') || (f === 'restore' && r.status === 'PEMULIHAN SNAPSHOT') || (f === 'sync' && r.status === 'SINKRON RCV') || (f === 'edit' && r.status === 'EDIT MANUAL'),
     row: (r) => '<tr>' +
       '<td class="num" style="white-space:nowrap">' + esc(r.timestamp) + '</td>' +
       '<td>' + esc(r.user) + '</td>' +
@@ -1466,6 +1549,8 @@
     if (status === 'BERHASIL') return '<span class="badge badge-success"><i data-lucide="circle-check"></i>BERHASIL</span>';
     if (status === 'GAGAL') return '<span class="badge badge-danger"><i data-lucide="circle-x"></i>GAGAL</span>';
     if (status === 'PEMULIHAN SNAPSHOT') return '<span class="badge badge-warning"><i data-lucide="archive-restore"></i>PEMULIHAN</span>';
+    if (status === 'SINKRON RCV') return '<span class="badge badge-info"><i data-lucide="refresh-cw"></i>SINKRON RCV</span>';
+    if (status === 'EDIT MANUAL') return '<span class="badge badge-other"><i data-lucide="pencil"></i>EDIT MANUAL</span>';
     return '<span class="badge badge-muted">' + esc(status || '-') + '</span>';
   }
 
@@ -1607,11 +1692,12 @@
     if (stats) renderStats(stats);
     else if (statsError) { setConn('warn'); renderStatsError(statsError); }
     else loadStats(true);
+    loadDb(false);
     if (App.view === 'history') loadHistory();
   }
 
   async function doLogout() {
-    if (App.busy.update || App.busy.restore) { toast('Tunggu hingga proses selesai sebelum logout.', 'info'); return; }
+    if (App.busy.update || App.busy.restore || App.busy.sync) { toast('Tunggu hingga proses selesai sebelum logout.', 'info'); return; }
     const ok = await confirmModal({
       tone: 'warning', icon: 'log-out', title: 'Logout dari aplikasi?',
       html: '<p>Sesi Anda akan diakhiri. File dan data preview yang belum diproses akan dihapus dari halaman ini.</p>',
@@ -1626,6 +1712,11 @@
     clearFile(true);
     App.result = null;
     App.history = null;
+    App.db = null;
+    App.drafts = {};
+    dbTable.reset();
+    $('#dbStatus').value = 'all';
+    renderDb(false);
     closeDrawer();
     go('dashboard');
     showLogin('Anda telah logout. Sampai jumpa!', 'info');
@@ -1675,15 +1766,6 @@
       $('#stUpload').textContent = fmt(lu.totalUpload);
       $('#stUploadSub').textContent = (lu.fileName || '-') + ' · ' + fmt(uniq) + ' unik';
       $('#stUploadSub').title = lu.fileName || '';
-      $('#stMatched').textContent = fmt(lu.matched);
-      $('#stMatchedSub').textContent = fmtPct(pct(lu.matched || 0, uniq)) + ' dari item unik';
-      $('#stNotMatched').textContent = fmt(lu.notMatched);
-      $('#stNotMatchedSub').textContent = fmtPct(pct(lu.notMatched || 0, uniq)) + ' tidak ditemukan di RCV';
-      const p = pct(lu.matched || 0, uniq);
-      $('#donut').style.setProperty('--p', p);
-      $('#donutPct').textContent = fmtPct(p);
-      $('#lgMatched').textContent = fmt(lu.matched);
-      $('#lgNotMatched').textContent = fmt(lu.notMatched);
       $('#lastStatusBadge').innerHTML = logBadge(lu.status);
       $('#lastUpdateBox').innerHTML = '<dl class="kv">' +
         '<dt>Waktu</dt><dd class="num">' + esc(lu.timestamp) + '</dd>' +
@@ -1694,28 +1776,32 @@
         '<dt>Durasi</dt><dd class="num">' + (lu.durationSec == null ? '—' : Number(lu.durationSec).toLocaleString('id-ID') + ' dtk') + '</dd>' +
         '</dl>';
     } else {
-      ['#stUpload', '#stMatched', '#stNotMatched'].forEach((id) => { $(id).textContent = '0'; });
+      $('#stUpload').textContent = '0';
       $('#stUploadSub').textContent = 'Belum ada update';
-      $('#stMatchedSub').textContent = '-';
-      $('#stNotMatchedSub').textContent = '-';
-      $('#donut').style.setProperty('--p', 0);
-      $('#donutPct').textContent = '0%';
-      $('#lgMatched').textContent = '0';
-      $('#lgNotMatched').textContent = '0';
       $('#lastStatusBadge').innerHTML = '';
       $('#lastUpdateBox').innerHTML = '<div class="empty"><div class="e-icon"><i data-lucide="inbox"></i></div><b>Belum ada update</b>Lakukan upload pertama melalui menu Upload &amp; Update.</div>';
     }
+    // Matched / Not Matched dihitung langsung dari isi DB ITEM SO terhadap RCV saat ini.
+    const live = s.live || { matched: null, notMatched: null };
+    const livePct = s.live ? pct(live.matched, s.totalDb) : 0;
+    $('#stMatched').textContent = $('#lgMatched').textContent = fmt(live.matched);
+    $('#stNotMatched').textContent = $('#lgNotMatched').textContent = fmt(live.notMatched);
+    $('#stMatchedSub').textContent = s.live ? fmtPct(livePct) + ' dari item database' : 'Sheet RCV tidak dapat dibaca';
+    $('#stNotMatchedSub').textContent = s.live ? fmtPct(pct(live.notMatched, s.totalDb)) + ' tidak ditemukan di RCV' : 'Sheet RCV tidak dapat dibaca';
+    $('#donut').style.setProperty('--p', livePct);
+    $('#donutPct').textContent = s.live ? fmtPct(livePct) : '—';
     $('#lgConv').textContent = fmt(s.dbWithConversion);
 
     const recent = s.recent || [];
     $('#recentList').innerHTML = recent.length ? recent.map((r) => {
-      const ok = r.status === 'BERHASIL';
-      const fail = r.status === 'GAGAL';
-      const bg = ok ? 'var(--success-soft)' : fail ? 'var(--danger-soft)' : 'var(--warning-soft)';
-      const color = ok ? 'var(--success)' : fail ? 'var(--danger)' : '#B45309';
-      const icon = ok ? 'circle-check' : fail ? 'circle-x' : 'archive-restore';
+      const [bg, color, icon] = {
+        'BERHASIL': ['var(--success-soft)', 'var(--success)', 'circle-check'],
+        'GAGAL': ['var(--danger-soft)', 'var(--danger)', 'circle-x'],
+        'SINKRON RCV': ['var(--secondary-soft)', 'var(--secondary)', 'refresh-cw'],
+        'EDIT MANUAL': ['#EEF2FF', '#4338CA', 'pencil']
+      }[r.status] || ['var(--warning-soft)', '#B45309', 'archive-restore'];
       return '<li><span class="a-icon" style="background:' + bg + ';color:' + color + '"><i data-lucide="' + icon + '"></i></span>' +
-        '<div class="a-body"><b title="' + esc(r.fileName) + '">' + esc(r.fileName || '-') + '</b><small>' + esc(r.timestamp) + ' · ' + esc(r.user) + '</small></div>' + logBadge(r.status) + '</li>';
+        '<div class="a-body"><b title="' + esc(r.status === 'EDIT MANUAL' ? r.note : r.fileName) + '">' + esc(r.status === 'EDIT MANUAL' ? r.note : (r.fileName || '-')) + '</b><small>' + esc(r.timestamp) + ' · ' + esc(r.user) + '</small></div>' + logBadge(r.status) + '</li>';
     }).join('') : '<li><div class="empty" style="width:100%;padding:16px"><b>Belum ada aktivitas</b></div></li>';
 
     const sheetBadge = (ok, name) => '<span class="badge ' + (ok ? 'badge-success' : 'badge-danger') + '"><i data-lucide="' + (ok ? 'circle-check' : 'circle-x') + '"></i>' + esc(name) + '</span>';
@@ -1726,6 +1812,188 @@
       '<span class="badge badge-muted"><i data-lucide="archive-restore"></i>Snapshot: ' + (s.backup ? esc(s.backup.createdAtLabel) : 'belum ada') + '</span>' +
       '<span class="badge badge-muted"><i data-lucide="activity"></i>' + fmt(s.totalUpdates) + ' update berhasil</span>';
     refreshIcons($('#view-dashboard'));
+  }
+
+  /* =====================================================================
+     7B. DATA DB ITEM SO: FILTER KATEGORI, SINKRON RCV, EDIT MANUAL
+     ===================================================================== */
+  const CATEGORIES = {
+    food: { prefix: 'IF', label: 'Food' },
+    beverage: { prefix: 'IB', label: 'Beverage' },
+    other: { prefix: 'IO', label: 'Other' },
+    merch: { prefix: 'IM', label: 'Merchandise' },
+    none: { prefix: null, label: 'Tanpa Kategori' }
+  };
+
+  /** Kategori dari dua huruf pertama kode: "[IF10400001]Black Pepper" → food. */
+  function categoryOf(name) {
+    const m = /^\s*\[\s*([a-z]{2})/i.exec(name);
+    const prefix = m ? m[1].toUpperCase() : '';
+    return Object.keys(CATEGORIES).find((k) => CATEGORIES[k].prefix === prefix) || 'none';
+  }
+
+  const isDiff = (r) => !!r.rcv && r.uom.trim() !== r.rcv;
+  const dbStatusMatch = (r, st) => st === 'all' || (st === 'matched' ? r.matched : st === 'notmatched' ? !r.matched : st === 'empty' ? !r.uom.trim() : isDiff(r));
+  const dbSearchText = (r) => (r.name + ' ' + r.uom).toLowerCase();
+
+  const dbTable = new TableCtl({
+    body: '#dbBody', info: '#dbTblInfo', pager: '#dbPager', search: '#dbSearch', size: '#dbSize', filterGroup: '#dbFilter', cols: 6,
+    emptyTitle: 'Tidak ada item', emptyText: 'Tidak ada item untuk filter yang dipilih.',
+    filterFn: (r, f) => (f === 'all' || r.cat === f) && dbStatusMatch(r, $('#dbStatus').value),
+    row: (r, no) => '<tr>' +
+      '<td class="c-no">' + fmt(no) + '</td>' +
+      '<td><span class="badge badge-' + (r.cat === 'none' ? 'muted' : r.cat) + '">' + CATEGORIES[r.cat].label + '</span></td>' +
+      '<td class="c-name">' + esc(r.name) + '</td>' +
+      '<td class="c-conv">' + (r.uom ? esc(r.uom) : '<span class="muted">—</span>') + (isDiff(r) ? '<small class="note">' + (r.uom.trim() ? 'Berbeda dari RCV: ' : 'Belum diisi. RCV: ') + esc(r.rcv) + '</small>' : '') + '</td>' +
+      '<td class="c-status">' + statusBadge(r.matched) + '</td>' +
+      '<td class="c-act"><button class="btn btn-secondary btn-sm" data-edit="' + r.row + '" aria-label="Edit UOM ' + esc(r.name) + '"><i data-lucide="pencil"></i>Edit</button></td>' +
+      '</tr>'
+  });
+
+  function renderDb(keepPage) {
+    const rows = App.db || [];
+    const counts = { all: rows.length, food: 0, beverage: 0, other: 0, merch: 0, none: 0 };
+    const st = $('#dbStatus').value;
+    if (st !== 'all') counts.all = 0;
+    rows.forEach((r) => {
+      if (!dbStatusMatch(r, st)) return;
+      counts[r.cat]++;
+      if (st !== 'all') counts.all++;
+    });
+    $$('#dbFilter [data-cnt]').forEach((el) => { el.textContent = fmt(counts[el.dataset.cnt]); });
+    $('#dbFilter [data-filter="none"]').classList.toggle('hidden', !rows.some((r) => r.cat === 'none'));
+    dbTable.setData(rows, keepPage);
+  }
+
+  let dbRequest = 0;
+  async function loadDb(keepPage) {
+    if (!App.token) return;
+    const id = ++dbRequest;   // hanya respons permintaan terbaru yang dipakai
+    if (!App.db) $('#dbBody').innerHTML = '<tr><td colspan="6"><div class="empty"><span class="spinner" style="margin:0 auto 10px;display:block;color:var(--secondary)"></span>Memuat data item…</div></td></tr>';
+    try {
+      const d = await api('getDatabaseItems', App.token);
+      if (id !== dbRequest || !App.token) return;
+      App.db = d.items.map((x) => {
+        const r = { row: x[0], name: x[1], uom: x[2], matched: x[3] === 1, rcv: x[4], cat: categoryOf(x[1]) };
+        r._s = dbSearchText(r);
+        return r;
+      });
+      $('#dbLoadedAt').textContent = d.loadedAt;
+      renderDb(keepPage);
+    } catch (err) {
+      if (id !== dbRequest || err.code === 'SESSION_EXPIRED') return;
+      App.db = null;
+      dbTable.setData([]);
+      $('#dbTblInfo').textContent = '-';
+      $('#dbBody').innerHTML = '<tr><td colspan="6"><div class="alert alert-danger"><i data-lucide="circle-x"></i><div><b>Gagal memuat data item</b>' + esc(err.message) + '</div></div></td></tr>';
+      refreshIcons($('#dbBody'));
+    }
+  }
+
+  async function runSync() {
+    if (App.busy.sync || App.busy.update || App.busy.restore) return;
+    App.busy.sync = true;
+    const btn = $('#btnSync');
+    setBtnLoading(btn, true);
+    try {
+      const p = await api('previewRcvSync', App.token);
+      if (!p.changes.length) {
+        await Modal.open({ tone: 'success', icon: 'circle-check', title: 'Sudah Sinkron', html: '<p>Semua item yang punya konversi di RCV sudah sama. Tidak ada yang perlu diperbarui.</p>' + (p.notMatched ? '<p class="muted">' + fmt(p.notMatched) + ' item tidak ditemukan di RCV dan tidak diubah.</p>' : '') });
+        loadDb(true);
+        return;
+      }
+      const empties = p.changes.filter((c) => !String(c[2]).trim());
+      const replaced = p.changes.length - empties.length;
+      let mode = 'all';
+      const list = () => mode === 'all' ? p.changes : empties;
+      const paint = (el) => {
+        const rows = list();
+        $('.change-list', el).innerHTML = rows.slice(0, 50).map((c) => '<div><b>' + esc(c[1]) + '</b><br>' + (String(c[2]).trim() ? '<del>' + esc(c[2]) + '</del>' : '<span class="muted">(kosong)</span>') + ' → <ins>' + esc(c[3]) + '</ins></div>').join('');
+        $('.change-info', el).textContent = 'Daftar perubahan: ' + fmt(rows.length) + ' item' + (rows.length > 50 ? ' (50 pertama ditampilkan)' : '');
+      };
+      const ok = await Modal.open({
+        tone: 'warning', icon: 'refresh-cw', title: 'Sinkronkan dengan RCV', size: 'lg',
+        subtitle: 'Kolom UOM > Alt UOM diperbarui dari data sheet RCV saat ini. Nama Item tidak berubah.',
+        html: '<div class="mode-list">' +
+          '<label class="mode"><input type="radio" name="syncMode" value="all" checked><span><b>Perbarui semua (' + fmt(p.changes.length) + ' item)</b><small>' + fmt(empties.length) + ' item kosong diisi, ' + fmt(replaced) + ' item yang isinya berbeda diganti, termasuk hasil edit manual.</small></span></label>' +
+          '<label class="mode"><input type="radio" name="syncMode" value="empty"' + (empties.length ? '' : ' disabled') + '><span><b>Isi yang kosong saja (' + fmt(empties.length) + ' item)</b><small>Item yang sudah ada isinya tidak diubah.</small></span></label>' +
+          '</div><p class="change-info" style="font-weight:600;margin-bottom:8px"></p><div class="change-list"></div>' +
+          '<p class="muted" style="font-size:13px;margin-top:12px">' + fmt(p.notMatched) + ' item tidak ditemukan di RCV; isinya dipertahankan. Snapshot dibuat sebelum perubahan ditulis.</p>',
+        onMount: (el) => {
+          paint(el);
+          el.addEventListener('change', (e) => { if (e.target.name === 'syncMode') { mode = e.target.value; paint(el); } });
+        },
+        actions: [{ label: 'Batal', value: false, variant: 'secondary' }, { label: 'Ya, Sinkronkan', value: true, variant: 'primary', icon: 'refresh-cw' }]
+      });
+      if (ok !== true) return;
+
+      Processing.open('Menyinkronkan dengan RCV', 'Jangan menutup halaman sampai proses selesai.', ['Mengirim permintaan', 'Backup, menulis kolom UOM > Alt UOM, dan verifikasi']);
+      Processing.setState(0, 'done');
+      Processing.waitingFrom(1);
+      try {
+        const res = await api('executeRcvSync', App.token, { mode, fingerprint: p.fingerprint });
+        Processing.complete(null, 0);
+        await Processing.close(400);
+        loadDb(true);
+        loadStats(true);
+        await Modal.open({ tone: 'success', icon: 'circle-check', title: 'Sinkronisasi Berhasil', html: '<p><b>' + fmt(res.updated) + ' item</b> diperbarui dari RCV.</p><dl class="kv"><dt>Matched</dt><dd class="num">' + fmt(res.matched) + '</dd><dt>Not Matched</dt><dd class="num">' + fmt(res.notMatched) + '</dd><dt>Durasi</dt><dd class="num">' + fmtSec(res.durationMs) + '</dd></dl>' });
+      } catch (err) {
+        Processing.fail('Sinkronisasi gagal');
+        await Processing.close(300);
+        loadDb(true);
+        throw err;
+      }
+    } catch (err) {
+      errorModal(err, 'Sinkronisasi Gagal');
+    } finally {
+      App.busy.sync = false;
+      setBtnLoading(btn, false);
+    }
+  }
+
+  async function editUom(rowNo) {
+    const r = (App.db || []).find((x) => x.row === rowNo);
+    if (!r) return;
+    const draftKey = r.row + '|' + r.name;
+    const drafts = App.drafts || (App.drafts = {});   // teks tetap ada bila sesi habis saat menyimpan
+    const start = drafts[draftKey] !== undefined ? drafts[draftKey] : r.uom;
+    await Modal.open({
+      tone: 'primary', icon: 'pencil', title: 'Edit UOM > Alt UOM', subtitle: r.name, noFocus: true, size: 'lg',
+      html: '<div class="field"><label for="edUom">UOM &gt; Alt UOM</label><textarea class="textarea" id="edUom" maxlength="2000" placeholder="Contoh: 1 dus isi 48 pack | 1 pack isi 120 gr">' + esc(start) + '</textarea></div>' +
+        '<div class="rcv-ref"><div><span class="muted">Nilai di RCV:</span> ' + (r.rcv ? '<b>' + esc(r.rcv) + '</b>' : '<span class="muted">' + (r.matched ? 'konversi kosong' : 'item tidak ditemukan') + '</span>') + '</div>' + (r.rcv ? '<button type="button" class="btn btn-secondary btn-sm" id="edUseRcv">Pakai nilai RCV</button>' : '') + '</div>' +
+        '<div id="edAlert" style="margin-top:12px"></div>',
+      onMount: (el) => {
+        const ta = $('#edUom', el);
+        setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 60);
+        const use = $('#edUseRcv', el);
+        if (use) use.addEventListener('click', () => { ta.value = r.rcv; ta.focus(); });
+        ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('.modal-actions .btn:last-child', el).click(); });
+      },
+      actions: [
+        { label: 'Batal', value: false, variant: 'secondary' },
+        { label: 'Simpan', value: true, variant: 'primary', icon: 'save', run: async (el) => {
+          const value = $('#edUom', el).value;
+          drafts[draftKey] = value;
+          $('#edAlert', el).innerHTML = '<p class="muted">Menyimpan…</p>';
+          try {
+            const res = await api('updateItemUom', App.token, { row: r.row, name: r.name, oldValue: r.uom, newValue: value });
+            delete drafts[draftKey];
+            r.uom = res.uom;
+            r._s = dbSearchText(r);
+            renderDb(true);
+            if (res.changed) loadStats(true);
+            toast(res.changed ? 'UOM > Alt UOM tersimpan.' : 'Tidak ada perubahan.', res.changed ? 'success' : 'info');
+            return true;
+          } catch (err) {
+            if (err.code === 'SESSION_EXPIRED') return true;
+            if (err.code === 'DATA_CHANGED') loadDb(true);
+            $('#edAlert', el).innerHTML = '<div class="alert alert-danger"><i data-lucide="circle-x"></i><div>' + esc(err.message) + '</div></div>';
+            refreshIcons($('#edAlert', el));
+            return false;
+          }
+        } }
+      ]
+    }).then((v) => { if (v !== true && App.token) delete drafts[draftKey]; });   // token null = sesi habis: simpan draft
   }
 
   /* =====================================================================
@@ -2053,6 +2321,7 @@
         actions: [{ label: 'Lihat Hasil', value: true, variant: 'success', icon: 'arrow-right' }]
       });
       resetUpload();
+      loadDb(false);
       go('result');
       loadStats(true);
     } catch (err) {
@@ -2200,7 +2469,7 @@
       ? '<span class="badge badge-info"><i data-lucide="calendar-clock"></i>' + esc(b.createdAtLabel) + '</span>' +
         '<span class="badge badge-muted"><i data-lucide="rows-3"></i>' + fmt(b.rows) + ' baris</span>' +
         '<span class="badge badge-muted"><i data-lucide="user"></i>' + esc(b.user || '-') + '</span>' +
-        '<span class="badge badge-muted"><i data-lucide="file-spreadsheet"></i>Sebelum upload: ' + esc(b.fileName || '-') + '</span>'
+        '<span class="badge badge-muted"><i data-lucide="file-spreadsheet"></i>Sebelum proses: ' + esc(b.fileName || '-') + '</span>'
       : '<span class="badge badge-muted"><i data-lucide="info"></i>Belum ada snapshot. Snapshot dibuat otomatis saat update pertama.</span>';
     refreshIcons($('#snapshotInfo'));
   }
@@ -2211,7 +2480,7 @@
     const ok = await confirmModal({
       tone: 'danger', icon: 'archive-restore', title: 'Pulihkan Snapshot?', size: 'lg',
       html: '<p>Kolom A &amp; B DB ITEM SO akan dikembalikan ke kondisi snapshot berikut. Data hasil update setelah snapshot akan <b>diganti</b>.</p>' +
-        '<dl class="kv"><dt>Waktu snapshot</dt><dd>' + esc(b.createdAtLabel) + '</dd><dt>Jumlah baris</dt><dd class="num">' + fmt(b.rows) + '</dd><dt>Dibuat sebelum upload</dt><dd>' + esc(b.fileName || '-') + '</dd></dl>',
+        '<dl class="kv"><dt>Waktu snapshot</dt><dd>' + esc(b.createdAtLabel) + '</dd><dt>Jumlah baris</dt><dd class="num">' + fmt(b.rows) + '</dd><dt>Dibuat sebelum proses</dt><dd>' + esc(b.fileName || '-') + '</dd></dl>',
       okLabel: 'Ya, Pulihkan', okVariant: 'danger', okIcon: 'archive-restore'
     });
     if (!ok) return;
@@ -2227,6 +2496,7 @@
       await Processing.close(500);
       await Modal.open({ tone: 'success', icon: 'circle-check', title: 'Pemulihan Berhasil', html: '<p>' + fmt(res.restoredRows) + ' baris telah dipulihkan dari snapshot ' + esc(res.snapshot.createdAtLabel) + '.</p>' });
       loadHistory();
+      loadDb(false);
       loadStats(true);
     } catch (err) {
       Processing.fail('Pemulihan gagal');
@@ -2261,7 +2531,10 @@
     window.addEventListener('resize', debounce(() => { if (window.innerWidth >= 768) document.body.classList.remove('drawer-open', 'drawer-lock'); if (window.innerWidth >= 1200 || window.innerWidth < 768) document.body.classList.remove('sb-expanded'); if (!document.body.classList.contains('drawer-open') && !document.body.classList.contains('sb-expanded')) $('#backdrop').classList.remove('show'); }, 150));
     $('#btnLogout').addEventListener('click', doLogout);
 
-    $('#btnRefreshStats').addEventListener('click', () => loadStats(false));
+    $('#btnRefreshStats').addEventListener('click', () => { loadStats(false); loadDb(true); });
+    $('#btnSync').addEventListener('click', runSync);
+    $('#dbStatus').addEventListener('change', () => renderDb(false));
+    $('#dbBody').addEventListener('click', (e) => { const b = e.target.closest('[data-edit]'); if (b) editUom(Number(b.dataset.edit)); });
     $('#btnDbReport').addEventListener('click', (e) => downloadDbReport(e.currentTarget));
     $('#btnHistReport').addEventListener('click', (e) => downloadDbReport(e.currentTarget));
     $('#btnHistRefresh').addEventListener('click', loadHistory);
@@ -2299,7 +2572,7 @@
     $('#btnResultReport').addEventListener('click', downloadResultReport);
 
     window.addEventListener('beforeunload', (e) => {
-      if (App.busy.update || App.busy.restore) { e.preventDefault(); e.returnValue = ''; }
+      if (App.busy.update || App.busy.restore || App.busy.sync) { e.preventDefault(); e.returnValue = ''; }
     });
     window.addEventListener('offline', () => setConn('down', 'Offline'));
     window.addEventListener('online', pingConnection);

@@ -11,6 +11,11 @@
  *                                  ke DB ITEM SO (kolom A & B), verifikasi,
  *                                  rollback otomatis bila gagal, catat LOG.
  *
+ *  Tanpa upload Excel:
+ *    - getDatabaseItems()                  → data DB ITEM SO untuk dashboard.
+ *    - previewRcvSync() + executeRcvSync() → perbarui kolom B dari sheet RCV.
+ *    - updateItemUom()                     → edit manual kolom B satu item.
+ *
  *  Konvensi keamanan:
  *    - Fungsi yang namanya diakhiri "_" bersifat PRIVATE: tidak dapat
  *      dipanggil dari browser lewat google.script.run.
@@ -27,7 +32,7 @@
 
 const CONFIG = Object.freeze({
   APP_NAME: 'STOCK OPNAME DATABASE',
-  APP_VERSION: '1.0.0',
+  APP_VERSION: '1.1.0',
 
   /** Opsional. Lebih aman diisi lewat Script Properties → SPREADSHEET_ID. */
   SPREADSHEET_ID: '',
@@ -71,7 +76,9 @@ const CONFIG = Object.freeze({
   STATUS: Object.freeze({
     SUCCESS: 'BERHASIL',
     FAILED: 'GAGAL',
-    RESTORE: 'PEMULIHAN SNAPSHOT'
+    RESTORE: 'PEMULIHAN SNAPSHOT',
+    SYNC: 'SINKRON RCV',
+    EDIT: 'EDIT MANUAL'
   }),
 
   /** Pemisah antar pasangan "CONVERT Uom_convert". */
@@ -88,6 +95,7 @@ const CONFIG = Object.freeze({
 
   MAX_UPLOAD_ROWS: 30000,
   MAX_NAME_LENGTH: 1000,
+  MAX_UOM_LENGTH: 2000,
 
   /** Sesi login (detik). Batas CacheService = 21600 (6 jam). Sliding expiration. */
   SESSION_TTL_SEC: 4 * 60 * 60,
@@ -697,7 +705,17 @@ function previewUpdate(token, payload) {
     const rcv = getRCVMapping_(ss);
     const processed = processExcelData_(payload);
     const analysis = analyzeAgainstRcv_(processed, rcv);
-    const currentDb = readDbItems_(dbSheet).length;
+    const currentItems = readDbItems_(dbSheet);
+    const currentDb = currentItems.length;
+    const newUom = Object.create(null);
+    processed.uniques.forEach(function (u, i) { newUom[u.key] = analysis.uniques[i].text; });
+    let overwritten = 0;
+    let cleared = 0;
+    currentItems.forEach(function (r) {
+      const next = newUom[matchKey_(normalizeItemName(r[0]))];
+      if (next === undefined || !r[1].trim() || r[1].trim() === next) return;
+      if (next) overwritten++; else cleared++;
+    });
 
     const warnings = processed.warnings.slice();
     const row2 = CONFIG.DB.START_ROW - 1;
@@ -708,6 +726,9 @@ function previewUpdate(token, payload) {
     if (!rcv.itemCount) warnings.push('Sheet RCV tidak berisi data. Seluruh item akan berstatus NOT MATCHED.');
     if (processed.stats.duplicateRows) {
       warnings.push(fmtNum_(processed.stats.duplicateRows) + ' baris duplikat terdeteksi (' + fmtNum_(processed.stats.duplicateItems) + ' item). Hanya kemunculan pertama yang ditulis ke database.');
+    }
+    if (overwritten || cleared) {
+      warnings.push('Isi UOM > Alt UOM yang sudah ada (termasuk hasil edit manual) akan berubah: ' + fmtNum_(overwritten) + ' item diganti data RCV, ' + fmtNum_(cleared) + ' item dikosongkan karena tidak punya konversi di RCV.');
     }
     if (analysis.matchedNoConversion) {
       warnings.push(fmtNum_(analysis.matchedNoConversion) + ' item ditemukan di RCV tetapi CONVERT dan Uom_convert kosong; kolom B akan dikosongkan untuk item tersebut.');
@@ -743,10 +764,21 @@ function previewUpdate(token, payload) {
  *  9. EKSEKUSI UPDATE DATABASE
  * ==========================================================================*/
 
-/** Cegah teks diawali "=" dibaca sebagai formula oleh setValues(). */
+/**
+ * Teks siap tulis untuk setValues(). Teks yang akan ditafsirkan Sheets sebagai
+ * formula, angka, atau tanggal ("=A1", "1/2", "5 mei") diberi awalan ' agar tetap teks.
+ */
 function safeCell_(v) {
   const s = String(v === null || v === undefined ? '' : v);
-  return s.charAt(0) === '=' ? "'" + s : s;
+  const risky = /^[=+'@-]/.test(s) || /^[\d.,:\/\s%-]+$/.test(s) || /^(true|false|benar|salah)$/i.test(s) ||
+    /^\d{1,4}[\s\/.-](jan|feb|mar|apr|mei|may|jun|jul|agu|ags|aug|sep|okt|oct|nov|des|dec)[a-z]*([\s\/.,-]+\d{1,4})?$/i.test(s) ||
+    /^(jan|feb|mar|apr|mei|may|jun|jul|agu|ags|aug|sep|okt|oct|nov|des|dec)[a-z]*[\s\/.,-]+\d{1,4}/i.test(s);
+  return s && risky ? "'" + s : s;
+}
+
+/** Nilai hasil getValues() yang akan ditulis kembali: angka & tanggal apa adanya, teks diamankan. */
+function restoreCell_(v) {
+  return typeof v === 'string' ? safeCell_(v) : v;
 }
 
 function ensureRows_(sheet, lastRowNeeded) {
@@ -763,7 +795,7 @@ function saveBackup_(ss, snapshotValues, meta) {
   }
   sh.clearContents();
   const rows = [CONFIG.DB.HEADERS.slice()].concat(snapshotValues.map(function (r) {
-    return [r[0] instanceof Date ? r[0] : safeCell_(r[0]), r[1] instanceof Date ? r[1] : safeCell_(r[1])];
+    return [restoreCell_(r[0]), restoreCell_(r[1])];
   }));
   ensureRows_(sh, rows.length);
   if (sh.getMaxColumns() < 2) sh.insertColumnsAfter(sh.getMaxColumns(), 2 - sh.getMaxColumns());
@@ -830,7 +862,7 @@ function writeDbAtomic_(ss, sheet, values, meta, steps) {
     snapValues = r.getValues();
     const f = r.getFormulas();
     snapshot = snapValues.map(function (row, i) {
-      return [f[i][0] || row[0], f[i][1] || row[1]];
+      return [f[i][0] || restoreCell_(row[0]), f[i][1] || restoreCell_(row[1])];
     });
   }
   const backup = meta.skipBackup ? getBackupMeta_() : saveBackup_(ss, snapValues, meta);
@@ -1010,7 +1042,7 @@ function rollbackLastUpdate(token) {
     const last = bk.getLastRow();
     const values = last >= 2
       ? bk.getRange(2, 1, last - 1, 2).getValues().map(function (r) {
-        return [r[0] instanceof Date ? r[0] : safeCell_(r[0]), r[1] instanceof Date ? r[1] : safeCell_(r[1])];
+        return [restoreCell_(r[0]), restoreCell_(r[1])];
       })
       : [];
     while (values.length && isBlank_(values[values.length - 1][0]) && isBlank_(values[values.length - 1][1])) values.pop();
@@ -1037,6 +1069,218 @@ function rollbackLastUpdate(token) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ============================================================================
+ *  9B. DATA DB ITEM SO: DAFTAR, SINKRONISASI RCV, EDIT MANUAL
+ * ==========================================================================*/
+
+/** Baca DB ITEM SO beserta nomor baris: [{row, name, uom}]. */
+function readDbRows_(sheet) {
+  const start = CONFIG.DB.START_ROW;
+  const last = findLastDataRowAB_(sheet);
+  if (last < start) return [];
+  return sheet.getRange(start, 1, last - start + 1, 2).getValues()
+    .map(function (r, i) { return { row: start + i, name: String(r[0]), uom: isBlank_(r[1]) ? '' : String(r[1]) }; })
+    .filter(function (r) { return !isBlank_(r.name); });
+}
+
+/** Daftar item untuk tabel dashboard. items: [baris, nama, UOM > Alt UOM, matched(1/0), teks RCV]. */
+function getDatabaseItems(token) {
+  return run_(function () {
+    requireSession_(token);
+    const ss = getSpreadsheet_();
+    const rows = readDbRows_(getDbSheet_(ss));
+    const rcv = getRCVMapping_(ss);
+    return {
+      items: rows.map(function (r) {
+        const e = rcv.map[matchKey_(normalizeItemName(r.name))];
+        return [r.row, r.name, r.uom, e ? 1 : 0, e ? e.text : ''];
+      }),
+      loadedAt: formatDate_(new Date())
+    };
+  });
+}
+
+/**
+ * Hitung perubahan kolom B terhadap RCV.
+ * Item yang tidak ada di RCV, atau ada tanpa konversi, tidak pernah diubah.
+ */
+function computeRcvSync_(ss, dbSheet) {
+  const rows = readDbRows_(dbSheet);
+  const rcv = getRCVMapping_(ss);
+  const changes = [];
+  let matched = 0;
+  let kept = 0;
+  rows.forEach(function (r) {
+    const e = rcv.map[matchKey_(normalizeItemName(r.name))];
+    if (e) matched++;
+    if (!e || !e.text) {
+      if (r.uom.trim()) kept++;
+      return;
+    }
+    if (r.uom.trim() !== e.text) changes.push({ row: r.row, name: r.name, old: r.uom, text: e.text });
+  });
+  return {
+    changes: changes,
+    total: rows.length,
+    matched: matched,
+    notMatched: rows.length - matched,
+    kept: kept,
+    fingerprint: sha256Hex_(JSON.stringify(changes))
+  };
+}
+
+/** Preview sinkronisasi — TIDAK mengubah data. */
+function previewRcvSync(token) {
+  return run_(function () {
+    requireSession_(token);
+    const ss = getSpreadsheet_();
+    const c = computeRcvSync_(ss, getDbSheet_(ss));
+    return {
+      total: c.total,
+      matched: c.matched,
+      notMatched: c.notMatched,
+      kept: c.kept,
+      fingerprint: c.fingerprint,
+      changes: c.changes.map(function (x) { return [x.row, x.name, x.old, x.text]; })
+    };
+  });
+}
+
+/** Tulis perubahan kolom B dalam satu batch, verifikasi, dan kembalikan bila gagal. */
+function writeUomChanges_(sheet, changes) {
+  const start = CONFIG.DB.START_ROW;
+  const last = findLastDataRowAB_(sheet);
+  const range = sheet.getRange(start, CONFIG.DB.COL_UOM, last - start + 1, 1);
+  const formulas = range.getFormulas();
+  const original = range.getValues().map(function (r, i) { return [formulas[i][0] || restoreCell_(r[0])]; });
+  const next = original.map(function (r) { return [r[0]]; });
+  changes.forEach(function (c) { next[c.row - start][0] = safeCell_(c.text); });
+  try {
+    range.setValues(next);
+    SpreadsheetApp.flush();
+    const actual = range.getValues();
+    const bad = changes.filter(function (c) { return String(actual[c.row - start][0]) !== c.text; });
+    if (bad.length) throw new Error('Verifikasi gagal pada ' + bad.length + ' baris (pertama di baris ' + bad[0].row + ')');
+  } catch (err) {
+    console.error('[SYNC_WRITE_FAILED] ' + (err && err.stack ? err.stack : err));
+    let rolledBack = false;
+    try {
+      range.setValues(original);
+      SpreadsheetApp.flush();
+      rolledBack = true;
+    } catch (rbErr) {
+      console.error('[ROLLBACK_FAILED] ' + rbErr);
+    }
+    throw appError_('UPDATE_FAILED', 'Penulisan kolom UOM > Alt UOM gagal: ' + (err && err.message ? err.message : err) + '. ' +
+      (rolledBack ? 'Data telah dikembalikan ke kondisi semula.' : 'Rollback otomatis gagal — gunakan menu Riwayat Update → Pulihkan Snapshot.'),
+      { rolledBack: rolledBack });
+  }
+}
+
+/** Jalankan fn(session, ss) dengan sesi valid dan lock skrip. */
+function runLocked_(token, fn) {
+  return run_(function () {
+    const session = requireSession_(token);
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(CONFIG.LOCK_WAIT_MS)) {
+      throw appError_('BUSY', 'Proses lain sedang mengubah database. Tunggu beberapa saat lalu coba lagi.');
+    }
+    try {
+      return fn(session, getSpreadsheet_());
+    } finally {
+      lock.releaseLock();
+    }
+  });
+}
+
+/** Catat log tanpa menggagalkan proses yang datanya sudah tersimpan. */
+function tryLog_(ss, record) {
+  try {
+    appendLog_(ss, record);
+    return true;
+  } catch (e) {
+    console.error('[LOG_FAILED] ' + e);
+    return false;
+  }
+}
+
+/**
+ * Perbarui kolom B DB ITEM SO dari RCV tanpa upload Excel.
+ * options: { mode: 'all' | 'empty', fingerprint }
+ *   all   → semua item yang punya konversi di RCV disamakan dengan RCV
+ *   empty → hanya mengisi item yang kolom B-nya masih kosong
+ */
+function executeRcvSync(token, options) {
+  return runLocked_(token, function (session, ss) {
+    const t0 = Date.now();
+    const mode = options && options.mode;
+    if (mode !== 'all' && mode !== 'empty') throw appError_('INVALID_INPUT', 'Mode sinkronisasi tidak dikenal.');
+    const sheet = getDbSheet_(ss);
+    const c = computeRcvSync_(ss, sheet);
+    if (options.fingerprint !== c.fingerprint) {
+      throw appError_('DATA_CHANGED', 'Data DB ITEM SO atau RCV berubah sejak pratinjau dibuat. Buka kembali Sinkronkan dengan RCV untuk melihat perubahan terbaru.');
+    }
+    const changes = mode === 'all' ? c.changes : c.changes.filter(function (x) { return !x.old.trim(); });
+    const base = { timestamp: new Date(), user: sessionLabel_(session), fileName: 'Sinkronisasi RCV', totalUpload: '', matched: c.matched, notMatched: c.notMatched, unique: changes.length, duplicates: '', blanks: '' };
+    if (changes.length) {
+      try {
+        const start = CONFIG.DB.START_ROW;
+        const last = findLastDataRowAB_(sheet);
+        saveBackup_(ss, sheet.getRange(start, 1, last - start + 1, 2).getValues(), { user: sessionLabel_(session), reason: 'Sebelum sinkronisasi RCV', fileName: 'Sinkronisasi RCV' });
+        writeUomChanges_(sheet, changes);
+      } catch (err) {
+        tryLog_(ss, Object.assign({}, base, { status: CONFIG.STATUS.FAILED, unique: 0, durationSec: (Date.now() - t0) / 1000, note: 'Sinkronisasi RCV: ' + err.message }));
+        throw err;
+      }
+      tryLog_(ss, Object.assign({}, base, {
+        status: CONFIG.STATUS.SYNC,
+        durationSec: (Date.now() - t0) / 1000,
+        note: (mode === 'all' ? 'Semua item disamakan dengan RCV' : 'Hanya mengisi UOM yang kosong') + '. Kolom B berubah: ' + changes.length + ' item'
+      }));
+    }
+    return { updated: changes.length, matched: c.matched, notMatched: c.notMatched, durationMs: Date.now() - t0 };
+  });
+}
+
+/**
+ * Edit manual kolom UOM > Alt UOM satu item.
+ * input: { row, name, oldValue, newValue } — name & oldValue memastikan baris belum diubah pihak lain.
+ */
+function updateItemUom(token, input) {
+  return runLocked_(token, function (session, ss) {
+    const t0 = Date.now();
+    const row = Number(input && input.row);
+    const text = String(input && input.newValue !== undefined && input.newValue !== null ? input.newValue : '').replace(/\s*[\r\n]+\s*/g, ' ').trim();
+    if (text.length > CONFIG.MAX_UOM_LENGTH) throw appError_('INVALID_INPUT', 'Isi UOM > Alt UOM maksimal ' + fmtNum_(CONFIG.MAX_UOM_LENGTH) + ' karakter.');
+    const sheet = getDbSheet_(ss);
+    if (!(row >= CONFIG.DB.START_ROW) || row % 1 !== 0 || row > findLastDataRowAB_(sheet)) {
+      throw appError_('DATA_CHANGED', 'Baris item tidak ditemukan. Muat ulang data lalu coba lagi.');
+    }
+    const current = sheet.getRange(row, 1, 1, 2).getValues()[0];
+    const old = isBlank_(current[1]) ? '' : String(current[1]);
+    if (String(current[0]) !== String(input.name) || old !== String(input.oldValue || '')) {
+      throw appError_('DATA_CHANGED', 'Item ini sudah berubah di database sejak halaman dimuat. Muat ulang data lalu coba lagi.');
+    }
+    if (text !== old) {
+      const cell = sheet.getRange(row, CONFIG.DB.COL_UOM, 1, 1);
+      const original = cell.getFormulas()[0][0] || restoreCell_(current[1]);
+      cell.setValues([[safeCell_(text)]]);
+      SpreadsheetApp.flush();
+      const saved = cell.getValues()[0][0];
+      if ((isBlank_(saved) ? '' : String(saved)) !== text) {
+        cell.setValues([[original]]);
+        throw appError_('UPDATE_FAILED', 'Nilai tidak dapat disimpan persis seperti yang diketik. Isi sebelumnya dikembalikan.');
+      }
+      tryLog_(ss, {
+        timestamp: new Date(), user: sessionLabel_(session), fileName: 'Edit manual', totalUpload: '', matched: '', notMatched: '',
+        status: CONFIG.STATUS.EDIT, unique: 1, duplicates: '', blanks: '', durationSec: (Date.now() - t0) / 1000,
+        note: 'Baris ' + row + ' ' + input.name + ': "' + old + '" → "' + text + '"'
+      });
+    }
+    return { row: row, name: String(current[0]), uom: text, changed: text !== old };
+  });
 }
 
 /* ============================================================================
@@ -1124,7 +1368,16 @@ function buildDashboardStats_() {
   const items = readDbItems_(db);
   const logs = readLogs_(ss);
   const lastSuccess = logs.filter(function (l) { return l.status === CONFIG.STATUS.SUCCESS; })[0] || null;
+  let live = null;
+  try {
+    const rcv = getRCVMapping_(ss);
+    const matched = items.filter(function (r) { return !!rcv.map[matchKey_(normalizeItemName(r[0]))]; }).length;
+    live = { matched: matched, notMatched: items.length - matched };
+  } catch (e) {
+    console.warn('[DASHBOARD] RCV tidak dapat dibaca: ' + e.message);
+  }
   return {
+    live: live,
     spreadsheetName: ss.getName(),
     totalDb: items.length,
     dbWithConversion: items.filter(function (r) { return r[1] !== ''; }).length,
