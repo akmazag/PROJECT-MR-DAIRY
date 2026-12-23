@@ -1,0 +1,2353 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>STOCK OPNAME DATABASE</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <!-- SheetJS (pembaca/penulis .xlsx di browser) & Lucide Icons -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+
+  <style>
+    /* =====================================================================
+       1. DESIGN TOKENS
+       ===================================================================== */
+    :root {
+      --primary: #172554;
+      --primary-2: #1E3A8A;
+      --secondary: #2563EB;
+      --secondary-soft: #EFF4FF;
+      --accent: #06B6D4;
+      --accent-soft: #ECFEFF;
+      --bg: #F4F7FB;
+      --surface: #FFFFFF;
+      --surface-2: #F8FAFC;
+      --text: #172033;
+      --muted: #64748B;
+      --muted-2: #94A3B8;
+      --border: #E2E8F0;
+      --border-2: #EDF1F7;
+      --success: #16A34A;
+      --success-soft: #ECFDF3;
+      --warning: #F59E0B;
+      --warning-soft: #FFFBEB;
+      --danger: #DC2626;
+      --danger-soft: #FEF2F2;
+
+      --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      --font-head: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+
+      --radius-sm: 8px;
+      --radius: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 20px;
+      --shadow-xs: 0 1px 2px rgba(15, 23, 42, .05);
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, .06), 0 1px 2px rgba(15, 23, 42, .04);
+      --shadow: 0 4px 16px -4px rgba(15, 23, 42, .08), 0 2px 6px -2px rgba(15, 23, 42, .05);
+      --shadow-lg: 0 24px 48px -12px rgba(15, 23, 42, .25);
+
+      --sidebar-w: 264px;
+      --sidebar-w-collapsed: 80px;
+      --topbar-h: 72px;
+      --ease: cubic-bezier(.2, .8, .2, 1);
+    }
+
+    /* =====================================================================
+       2. RESET & BASE
+       ===================================================================== */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--text);
+      background: var(--bg);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+    body.modal-open, body.drawer-lock { overflow: hidden; }
+    h1, h2, h3, h4 { font-family: var(--font-head); margin: 0; color: var(--text); letter-spacing: -.01em; }
+    p { margin: 0; }
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    a { color: var(--secondary); }
+    svg.lucide { width: 18px; height: 18px; stroke-width: 2; flex-shrink: 0; }
+    .num { font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); }
+    .hidden { display: none !important; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    :focus-visible { outline: 3px solid rgba(37, 99, 235, .35); outline-offset: 2px; }
+
+    /* =====================================================================
+       3. BUTTONS & FORM
+       ===================================================================== */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 42px; padding: 0 18px;
+      border-radius: 10px; border: 1px solid transparent;
+      font-weight: 600; font-size: 14px; white-space: nowrap;
+      transition: background .18s var(--ease), box-shadow .18s var(--ease), transform .08s, border-color .18s, color .18s;
+      user-select: none;
+    }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:disabled { opacity: .55; cursor: not-allowed; }
+    .btn-primary { background: var(--secondary); color: #fff; box-shadow: 0 6px 16px -6px rgba(37, 99, 235, .6); }
+    .btn-primary:hover:not(:disabled) { background: #1D4ED8; }
+    .btn-navy { background: var(--primary); color: #fff; }
+    .btn-navy:hover:not(:disabled) { background: var(--primary-2); }
+    .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+    .btn-secondary:hover:not(:disabled) { background: var(--surface-2); border-color: #CBD5E1; }
+    .btn-ghost { background: transparent; color: var(--muted); }
+    .btn-ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+    .btn-success { background: var(--success); color: #fff; box-shadow: 0 6px 16px -6px rgba(22, 163, 74, .55); }
+    .btn-success:hover:not(:disabled) { background: #15803D; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover:not(:disabled) { background: #B91C1C; }
+    .btn-danger-outline { background: var(--surface); color: var(--danger); border-color: #FECACA; }
+    .btn-danger-outline:hover:not(:disabled) { background: var(--danger-soft); }
+    .btn-sm { min-height: 36px; padding: 0 12px; font-size: 13px; border-radius: 9px; }
+    .btn-lg { min-height: 48px; padding: 0 22px; font-size: 15px; }
+    .btn-block { width: 100%; }
+    .btn .spinner { display: none; }
+    .btn.loading .spinner { display: inline-block; }
+    .btn.loading .btn-icon { display: none; }
+
+    .icon-btn {
+      width: 42px; height: 42px; display: inline-grid; place-items: center;
+      border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      transition: background .18s;
+    }
+    .icon-btn:hover { background: var(--surface-2); }
+
+    .spinner {
+      width: 18px; height: 18px; border-radius: 50%;
+      border: 2.5px solid currentColor; border-right-color: transparent;
+      animation: spin .7s linear infinite; flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-weight: 600; font-size: 13px; color: var(--text); }
+    .input-wrap { position: relative; display: flex; align-items: center; }
+    .input-wrap > svg.lucide { position: absolute; left: 14px; color: var(--muted-2); pointer-events: none; }
+    .input {
+      width: 100%; min-height: 46px; padding: 0 14px 0 44px;
+      border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+      transition: border-color .18s, box-shadow .18s; outline: none;
+    }
+    .input:focus { border-color: var(--secondary); box-shadow: 0 0 0 4px rgba(37, 99, 235, .12); }
+    .input.has-action { padding-right: 48px; }
+    .input-action {
+      position: absolute; right: 6px; width: 36px; height: 36px; border: 0; border-radius: 8px;
+      background: transparent; color: var(--muted); display: grid; place-items: center;
+    }
+    .input-action:hover { background: var(--surface-2); color: var(--text); }
+    .select, .search {
+      min-height: 40px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+      padding: 0 12px; outline: none; transition: border-color .18s, box-shadow .18s;
+    }
+    .select:focus, .search:focus { border-color: var(--secondary); box-shadow: 0 0 0 4px rgba(37, 99, 235, .12); }
+    .search-wrap { position: relative; flex: 1 1 240px; min-width: 0; }
+    .search-wrap svg.lucide { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted-2); pointer-events: none; }
+    .search-wrap .search { width: 100%; padding-left: 38px; }
+
+    /* =====================================================================
+       4. APP SHELL
+       ===================================================================== */
+    .app { display: flex; min-height: 100vh; }
+    .app.locked { filter: blur(6px); pointer-events: none; user-select: none; }
+
+    .sidebar {
+      position: fixed; inset: 0 auto 0 0; z-index: 40;
+      width: var(--sidebar-w);
+      background: linear-gradient(180deg, #172554 0%, #0F1B44 100%);
+      color: #C7D2FE;
+      display: flex; flex-direction: column;
+      transition: width .25s var(--ease), transform .25s var(--ease);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; padding: 20px 20px 18px; min-height: var(--topbar-h); }
+    .brand-logo {
+      width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0;
+      display: grid; place-items: center; color: #fff;
+      background: linear-gradient(135deg, var(--secondary), var(--accent));
+      box-shadow: 0 8px 20px -6px rgba(6, 182, 212, .55);
+    }
+    .brand-logo svg.lucide { width: 22px; height: 22px; }
+    .brand-text { min-width: 0; }
+    .brand-text b { display: block; color: #fff; font-family: var(--font-head); font-size: 14px; letter-spacing: .04em; line-height: 1.2; }
+    .brand-text small { display: block; color: #93A4D6; font-size: 11.5px; letter-spacing: .06em; }
+    .nav { flex: 1; padding: 10px 14px; overflow-y: auto; }
+    .nav-label { font-size: 11px; font-weight: 700; letter-spacing: .12em; color: #6B7DB3; padding: 14px 10px 8px; white-space: nowrap; }
+    .nav-item {
+      width: 100%; display: flex; align-items: center; gap: 12px;
+      padding: 11px 12px; margin-bottom: 4px; border: 0; border-radius: 10px;
+      background: transparent; color: #C7D2FE; font-weight: 500; text-align: left; white-space: nowrap;
+      transition: background .18s, color .18s; position: relative;
+    }
+    .nav-item:hover { background: rgba(255, 255, 255, .06); color: #fff; }
+    .nav-item.active { background: rgba(37, 99, 235, .28); color: #fff; }
+    .nav-item.active::before { content: ''; position: absolute; left: -14px; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+    .nav-item .nav-badge { margin-left: auto; font-style: normal; font-size: 11px; background: var(--accent); color: #032B33; border-radius: 999px; padding: 1px 8px; font-weight: 700; }
+    .sidebar-footer { padding: 14px; border-top: 1px solid rgba(255, 255, 255, .08); }
+    .user-card { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, .05); margin-bottom: 10px; min-width: 0; }
+    .avatar {
+      width: 38px; height: 38px; border-radius: 10px; flex-shrink: 0; display: grid; place-items: center;
+      background: linear-gradient(135deg, var(--accent), var(--secondary)); color: #fff; font-weight: 700; font-size: 13px;
+    }
+    .avatar.sm { width: 36px; height: 36px; }
+    .user-meta { min-width: 0; }
+    .user-meta b { display: block; color: #fff; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .user-meta small { display: block; color: #93A4D6; font-size: 11.5px; text-transform: capitalize; }
+    .btn-logout {
+      width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 42px;
+      border: 1px solid rgba(255, 255, 255, .12); border-radius: 10px; background: transparent; color: #FCA5A5; font-weight: 600;
+    }
+    .btn-logout:hover { background: rgba(220, 38, 38, .15); color: #fff; }
+
+    .backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); z-index: 35; opacity: 0; pointer-events: none; transition: opacity .2s; }
+    .backdrop.show { opacity: 1; pointer-events: auto; }
+
+    .main { flex: 1; min-width: 0; margin-left: var(--sidebar-w); display: flex; flex-direction: column; transition: margin-left .25s var(--ease); }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 30;
+      min-height: var(--topbar-h); padding: 12px 28px;
+      display: flex; align-items: center; gap: 16px;
+      background: rgba(244, 247, 251, .88); backdrop-filter: saturate(180%) blur(10px);
+      border-bottom: 1px solid var(--border-2);
+    }
+    .topbar-title { min-width: 0; flex: 1; }
+    .breadcrumb { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+    .breadcrumb svg.lucide { width: 14px; height: 14px; }
+    .breadcrumb b { color: var(--secondary); font-weight: 600; }
+    .topbar h1 { font-size: 20px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .topbar-right { display: flex; align-items: center; gap: 10px; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px;
+      border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 13px; font-weight: 500; white-space: nowrap;
+    }
+    .chip svg.lucide { width: 16px; height: 16px; color: var(--muted); }
+    .conn .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted-2); box-shadow: 0 0 0 4px rgba(148, 163, 184, .2); }
+    .conn.ok .dot { background: var(--success); box-shadow: 0 0 0 4px rgba(22, 163, 74, .15); animation: pulse 2.4s infinite; }
+    .conn.warn .dot { background: var(--warning); box-shadow: 0 0 0 4px rgba(245, 158, 11, .18); }
+    .conn.down .dot { background: var(--danger); box-shadow: 0 0 0 4px rgba(220, 38, 38, .15); }
+    @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 4px rgba(22, 163, 74, .15); } 50% { box-shadow: 0 0 0 7px rgba(22, 163, 74, .05); } }
+    .profile { display: flex; align-items: center; gap: 10px; padding: 4px 12px 4px 4px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); }
+    .profile .avatar { border-radius: 999px; }
+    .profile-text b { display: block; font-size: 13px; line-height: 1.2; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .profile-text small { display: block; font-size: 11.5px; color: var(--muted); text-transform: capitalize; }
+
+    .content { padding: 28px; flex: 1; width: 100%; max-width: 1480px; margin: 0 auto; }
+    .view { display: none; animation: fadeUp .3s var(--ease); }
+    .view.active { display: block; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    .footer { padding: 18px 28px 26px; color: var(--muted-2); font-size: 12px; text-align: center; }
+
+    /* =====================================================================
+       5. CARDS, STATS, PANELS
+       ===================================================================== */
+    .card { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+    .card-pad { padding: 22px; }
+    .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 22px 0; flex-wrap: wrap; }
+    .card-head h3 { font-size: 16px; }
+    .card-head p { color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .card-body { padding: 18px 22px 22px; }
+    .section-gap { margin-top: 22px; }
+
+    .hero {
+      position: relative; overflow: hidden; border-radius: var(--radius-xl); padding: 28px 30px; color: #fff;
+      background: radial-gradient(1200px 300px at 100% 0%, rgba(6, 182, 212, .35), transparent 60%), linear-gradient(120deg, #172554 0%, #1E3A8A 55%, #2563EB 100%);
+      display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+      box-shadow: 0 20px 40px -20px rgba(23, 37, 84, .6);
+    }
+    .hero::after {
+      content: ''; position: absolute; right: -60px; bottom: -80px; width: 260px; height: 260px; border-radius: 50%;
+      border: 40px solid rgba(255, 255, 255, .06);
+    }
+    .hero h2 { color: #fff; font-size: 24px; }
+    .hero p { color: #C7D2FE; margin-top: 6px; max-width: 620px; }
+    .hero .btn { position: relative; z-index: 1; }
+    .hero .btn-light { background: #fff; color: var(--primary); }
+    .hero .btn-light:hover { background: #EEF2FF; }
+    .hero-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: .04em; color: #A5F3FC; margin-bottom: 8px; }
+    .hero-tag svg.lucide { width: 14px; height: 14px; }
+
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+    @media (min-width: 1200px) { .stats.stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .stat {
+      position: relative; padding: 20px; border-radius: var(--radius-lg); background: var(--surface);
+      border: 1px solid var(--border-2); box-shadow: var(--shadow-sm); overflow: hidden; min-width: 0;
+      transition: transform .2s var(--ease), box-shadow .2s var(--ease);
+    }
+    .stat:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+    .stat-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .stat-label { font-size: 13px; color: var(--muted); font-weight: 500; }
+    .stat-icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0; }
+    .stat-icon svg.lucide { width: 22px; height: 22px; }
+    .stat-value { font-family: var(--font-head); font-size: 30px; font-weight: 800; line-height: 1.1; margin-top: 14px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .stat-sub { margin-top: 6px; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+    .tone-blue .stat-icon { background: var(--secondary-soft); color: var(--secondary); }
+    .tone-cyan .stat-icon { background: var(--accent-soft); color: #0891B2; }
+    .tone-green .stat-icon { background: var(--success-soft); color: var(--success); }
+    .tone-red .stat-icon { background: var(--danger-soft); color: var(--danger); }
+    .tone-amber .stat-icon { background: var(--warning-soft); color: #B45309; }
+    .tone-navy .stat-icon { background: #EEF2FF; color: var(--primary); }
+    .stat::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; opacity: .85; }
+    .tone-blue.stat::after { background: var(--secondary); }
+    .tone-cyan.stat::after { background: var(--accent); }
+    .tone-green.stat::after { background: var(--success); }
+    .tone-red.stat::after { background: var(--danger); }
+    .tone-amber.stat::after { background: var(--warning); }
+    .tone-navy.stat::after { background: var(--primary); }
+
+    .skeleton { display: inline-block; min-width: 80px; height: 1em; border-radius: 6px; background: linear-gradient(90deg, #EEF2F7 25%, #F8FAFC 50%, #EEF2F7 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; color: transparent !important; }
+    @keyframes shimmer { to { background-position: -200% 0; } }
+
+    .grid-3 { display: grid; grid-template-columns: 1.25fr 1fr 1.25fr; gap: 18px; }
+    .grid-2 { display: grid; grid-template-columns: 1.6fr 1fr; gap: 18px; align-items: start; }
+
+    .kv { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; font-size: 13.5px; }
+    .kv dt { color: var(--muted); }
+    .kv dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; min-width: 0; }
+
+    .donut-wrap { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+    .donut {
+      --p: 0; width: 132px; height: 132px; border-radius: 50%; flex-shrink: 0;
+      background: conic-gradient(var(--success) calc(var(--p) * 1%), #FDE2E2 0);
+      display: grid; place-items: center; transition: --p .6s;
+    }
+    .donut::before { content: ''; grid-area: 1/1; width: 96px; height: 96px; border-radius: 50%; background: var(--surface); }
+    .donut span { grid-area: 1/1; font-family: var(--font-head); font-weight: 800; font-size: 22px; z-index: 1; }
+    .legend { display: grid; gap: 10px; font-size: 13px; }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: middle; }
+
+    .activity { list-style: none; margin: 0; padding: 0; }
+    .activity li { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px dashed var(--border); align-items: flex-start; }
+    .activity li:last-child { border-bottom: 0; }
+    .activity .a-icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0; }
+    .activity .a-body { min-width: 0; flex: 1; }
+    .activity .a-body b { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .activity .a-body small { color: var(--muted); font-size: 12px; }
+
+    .empty { text-align: center; padding: 36px 16px; color: var(--muted); }
+    .empty .e-icon { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; margin: 0 auto 12px; background: var(--surface-2); color: var(--muted-2); }
+    .empty .e-icon svg.lucide { width: 26px; height: 26px; }
+    .empty b { display: block; color: var(--text); margin-bottom: 4px; }
+
+    /* =====================================================================
+       6. BADGES & ALERTS
+       ===================================================================== */
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
+    .badge svg.lucide { width: 13px; height: 13px; }
+    .badge-success { background: var(--success-soft); color: #15803D; }
+    .badge-danger { background: var(--danger-soft); color: #B91C1C; }
+    .badge-warning { background: var(--warning-soft); color: #B45309; }
+    .badge-info { background: var(--secondary-soft); color: #1D4ED8; }
+    .badge-muted { background: #F1F5F9; color: #475569; }
+
+    .alert { display: flex; gap: 12px; padding: 14px 16px; border-radius: 12px; border: 1px solid; font-size: 13.5px; }
+    .alert svg.lucide { margin-top: 1px; }
+    .alert > div > b:first-child { display: block; margin-bottom: 2px; }
+    .alert ul { margin: 6px 0 0; padding-left: 18px; }
+    .alert-info { background: var(--secondary-soft); border-color: #C7D7FE; color: #1E3A8A; }
+    .alert-warning { background: var(--warning-soft); border-color: #FDE68A; color: #92400E; }
+    .alert-danger { background: var(--danger-soft); border-color: #FECACA; color: #991B1B; }
+    .alert-success { background: var(--success-soft); border-color: #BBF7D0; color: #166534; }
+
+    /* =====================================================================
+       7. UPLOAD
+       ===================================================================== */
+    .stepper { display: flex; gap: 8px; margin-bottom: 20px; overflow-x: auto; padding-bottom: 2px; }
+    .step { flex: 1 0 auto; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border-2); border-radius: 12px; min-width: 170px; }
+    .step-n { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 12.5px; background: #F1F5F9; color: var(--muted); flex-shrink: 0; }
+    .step-t b { display: block; font-size: 13px; }
+    .step-t small { color: var(--muted); font-size: 11.5px; }
+    .step.active { border-color: #BFD3FE; box-shadow: 0 0 0 3px rgba(37, 99, 235, .08); }
+    .step.active .step-n { background: var(--secondary); color: #fff; }
+    .step.done .step-n { background: var(--success); color: #fff; }
+
+    .dropzone {
+      position: relative; border: 2px dashed #C5D3EA; border-radius: var(--radius-lg);
+      background: linear-gradient(180deg, #FBFCFF, #F5F8FE); padding: 40px 24px; text-align: center;
+      transition: border-color .2s, background .2s, box-shadow .2s; cursor: pointer;
+    }
+    .dropzone:hover { border-color: var(--secondary); }
+    .dropzone.drag { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 6px rgba(6, 182, 212, .12); }
+    .dropzone.reading { pointer-events: none; opacity: .8; }
+    .dz-icon { width: 68px; height: 68px; margin: 0 auto 14px; border-radius: 20px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--secondary), var(--accent)); box-shadow: 0 14px 30px -12px rgba(37, 99, 235, .6); }
+    .dz-icon svg.lucide { width: 30px; height: 30px; }
+    .dropzone h3 { font-size: 17px; }
+    .dropzone p { color: var(--muted); margin-top: 6px; }
+    .dz-actions { margin-top: 18px; display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+    .dz-meta { margin-top: 14px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+
+    .file-card { display: flex; align-items: center; gap: 16px; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-2); flex-wrap: wrap; }
+    .file-icon { width: 54px; height: 54px; border-radius: 14px; display: grid; place-items: center; background: #E7F7EE; color: #15803D; flex-shrink: 0; }
+    .file-icon svg.lucide { width: 26px; height: 26px; }
+    .file-info { flex: 1; min-width: 200px; }
+    .file-info b { display: block; font-size: 15px; overflow-wrap: anywhere; }
+    .file-tags { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .file-tags .badge { white-space: normal; overflow-wrap: anywhere; max-width: 100%; border-radius: 10px; }
+    #previewFileBadge { white-space: normal; overflow-wrap: anywhere; border-radius: 10px; }
+    .file-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+    .file-actions .grow { flex: 1; }
+
+    .rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+    .rules li { display: flex; gap: 12px; font-size: 13.5px; }
+    .rules .r-icon { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--secondary-soft); color: var(--secondary); flex-shrink: 0; }
+    .rules .r-icon svg.lucide { width: 16px; height: 16px; }
+    code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+    code { background: #F1F5F9; padding: 1px 6px; border-radius: 6px; color: #0F172A; }
+
+    .summary-chips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+    .sc { padding: 14px; border-radius: 12px; border: 1px solid var(--border-2); background: var(--surface-2); min-width: 0; }
+    .sc small { display: block; color: var(--muted); font-size: 12px; }
+    .sc b { display: block; font-family: var(--font-head); font-size: 20px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .sc.green b { color: var(--success); }
+    .sc.red b { color: var(--danger); }
+    .sc.amber b { color: #B45309; }
+    .sc.blue b { color: var(--secondary); }
+
+    /* =====================================================================
+       8. TABLE
+       ===================================================================== */
+    .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+    .seg { display: inline-flex; padding: 4px; border-radius: 11px; background: #F1F5F9; gap: 2px; flex-wrap: wrap; }
+    .seg button { border: 0; background: transparent; padding: 7px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+    .seg button.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-xs); }
+    .seg button .cnt { margin-left: 6px; font-weight: 700; color: var(--muted-2); }
+    .seg button.active .cnt { color: var(--secondary); }
+    .table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border-2); border-radius: 12px; -webkit-overflow-scrolling: touch; }
+    table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; min-width: 760px; }
+    .tbl thead th {
+      position: sticky; top: 0; z-index: 1; background: #F8FAFC; color: #475569; font-weight: 700; font-size: 11.5px;
+      text-transform: uppercase; letter-spacing: .05em; text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    .tbl tbody td { padding: 11px 14px; border-bottom: 1px solid var(--border-2); vertical-align: top; }
+    .tbl tbody tr:last-child td { border-bottom: 0; }
+    .tbl tbody tr:hover td { background: #FAFCFF; }
+    .tbl tr.row-dup td { background: #FFFDF5; }
+    .tbl .c-no { width: 64px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .tbl .c-row { width: 90px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .tbl .c-name { min-width: 240px; overflow-wrap: anywhere; }
+    .tbl .c-conv { min-width: 220px; color: #334155; overflow-wrap: anywhere; }
+    .tbl .c-status { width: 150px; }
+    .tbl .diff { color: var(--secondary); font-weight: 600; }
+    .tbl small.note { display: block; color: #B45309; font-size: 11.5px; margin-top: 2px; }
+    .tbl-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+    .pager { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .pager button { min-width: 36px; height: 36px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); font-weight: 600; font-size: 13px; display: inline-grid; place-items: center; }
+    .pager button:hover:not(:disabled) { border-color: var(--secondary); color: var(--secondary); }
+    .pager button.active { background: var(--secondary); color: #fff; border-color: var(--secondary); }
+    .pager button:disabled { opacity: .45; cursor: not-allowed; }
+    .pager .gap { padding: 0 4px; color: var(--muted-2); }
+
+    /* =====================================================================
+       9. MODAL, PROCESSING, TOAST
+       ===================================================================== */
+    .modal-overlay {
+      position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
+      padding: 20px; background: rgba(15, 23, 42, .55); backdrop-filter: blur(3px);
+      opacity: 0; transition: opacity .18s var(--ease); overflow-y: auto;
+    }
+    .modal-overlay.show { opacity: 1; }
+    .modal {
+      position: relative; width: 100%; max-width: 520px; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px);
+      display: flex; flex-direction: column; background: var(--surface); border-radius: var(--radius-xl); box-shadow: var(--shadow-lg);
+      transform: translateY(10px) scale(.98); transition: transform .22s var(--ease);
+    }
+    .modal-overlay.show .modal { transform: none; }
+    .modal.modal-lg { max-width: 680px; }
+    .modal.modal-sm { max-width: 420px; }
+    .modal-head { display: flex; gap: 14px; align-items: flex-start; padding: 24px 24px 0; }
+    .modal-head h3 { font-size: 18px; padding-right: 30px; }
+    .modal-head p { color: var(--muted); margin-top: 4px; font-size: 13.5px; }
+    .modal-icon { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; flex-shrink: 0; }
+    .modal-icon svg.lucide { width: 24px; height: 24px; }
+    .tone-primary .modal-icon { background: var(--secondary-soft); color: var(--secondary); }
+    .tone-success .modal-icon { background: var(--success-soft); color: var(--success); }
+    .tone-danger .modal-icon { background: var(--danger-soft); color: var(--danger); }
+    .tone-warning .modal-icon { background: var(--warning-soft); color: #D97706; }
+    .modal-body { padding: 16px 24px 4px; overflow-y: auto; color: #334155; font-size: 14px; }
+    .modal-body p + p { margin-top: 10px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 18px 24px 22px; flex-wrap: wrap; }
+    .modal-close { position: absolute; top: 16px; right: 16px; width: 36px; height: 36px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); display: grid; place-items: center; }
+    .modal-close:hover { background: var(--surface-2); color: var(--text); }
+    .modal .kv { background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 12px; padding: 14px 16px; margin-top: 14px; }
+    .err-code { display: inline-block; margin-top: 12px; font-size: 11.5px; color: var(--muted); background: #F1F5F9; padding: 3px 8px; border-radius: 6px; }
+
+    .proc-steps { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 4px; }
+    .proc-steps li { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 10px; font-size: 13.5px; color: var(--muted); }
+    .proc-steps li .ps-icon { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: #F1F5F9; color: var(--muted-2); }
+    .proc-steps li .ps-icon svg.lucide { width: 14px; height: 14px; }
+    .proc-steps li .ps-ms { margin-left: auto; white-space: nowrap; font-size: 12px; color: var(--muted-2); font-variant-numeric: tabular-nums; }
+    .proc-steps li.active { background: var(--secondary-soft); color: var(--text); font-weight: 600; }
+    .proc-steps li.active .ps-icon { background: transparent; color: var(--secondary); }
+    .proc-steps li.waiting { color: var(--text); }
+    .proc-steps li.waiting .ps-icon { background: var(--secondary-soft); color: var(--secondary); animation: blink 1.2s infinite; }
+    .proc-steps li.done { color: var(--text); }
+    .proc-steps li.done .ps-icon { background: var(--success); color: #fff; }
+    .proc-steps li.error { background: var(--danger-soft); color: #991B1B; font-weight: 600; }
+    .proc-steps li.error .ps-icon { background: var(--danger); color: #fff; }
+    @keyframes blink { 50% { opacity: .45; } }
+    .progress { height: 8px; border-radius: 999px; background: #EEF2F7; overflow: hidden; margin-top: 18px; position: relative; }
+    .progress .bar { height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--secondary), var(--accent)); transition: width .4s var(--ease); }
+    .progress.indeterminate .bar { width: 35%; position: absolute; animation: indet 1.3s infinite var(--ease); }
+    @keyframes indet { 0% { left: -35%; } 100% { left: 100%; } }
+    .proc-meta { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+
+    #toastRoot { position: fixed; right: 20px; bottom: 20px; z-index: 200; display: grid; gap: 10px; max-width: min(380px, calc(100vw - 40px)); }
+    .toast { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 12px; background: #0F172A; color: #E2E8F0; box-shadow: var(--shadow-lg); font-size: 13.5px; animation: toastIn .25s var(--ease); }
+    .toast.success svg.lucide { color: #4ADE80; }
+    .toast.error svg.lucide { color: #F87171; }
+    .toast.info svg.lucide { color: #67E8F9; }
+    .toast.out { opacity: 0; transform: translateY(8px); transition: .2s; }
+    @keyframes toastIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+    /* =====================================================================
+       10. LOGIN & BOOT
+       ===================================================================== */
+    .login-layer {
+      position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 20px;
+      background: radial-gradient(800px 400px at 10% 10%, rgba(6, 182, 212, .28), transparent 60%), radial-gradient(800px 500px at 90% 90%, rgba(37, 99, 235, .35), transparent 60%), rgba(15, 27, 68, .78);
+      backdrop-filter: blur(4px); overflow-y: auto;
+    }
+    .login-card { width: 100%; max-width: 430px; background: var(--surface); border-radius: 22px; box-shadow: 0 40px 80px -20px rgba(2, 6, 23, .55); overflow: hidden; animation: fadeUp .35s var(--ease); margin: auto; }
+    .login-top { padding: 30px 30px 22px; background: linear-gradient(135deg, #172554, #1E3A8A 60%, #2563EB); color: #fff; position: relative; overflow: hidden; }
+    .login-top::after { content: ''; position: absolute; right: -40px; top: -40px; width: 160px; height: 160px; border-radius: 50%; border: 28px solid rgba(255, 255, 255, .07); }
+    .login-top .brand-logo { margin-bottom: 16px; }
+    .login-top h2 { color: #fff; font-size: 21px; }
+    .login-top p { color: #C7D2FE; margin-top: 6px; font-size: 13.5px; }
+    .login-form { padding: 26px 30px 30px; display: grid; gap: 16px; }
+    .login-foot { display: flex; align-items: center; gap: 8px; justify-content: center; color: var(--muted); font-size: 12px; }
+    .login-foot svg.lucide { width: 14px; height: 14px; }
+
+    .boot { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: var(--bg); transition: opacity .3s; }
+    .boot.out { opacity: 0; pointer-events: none; }
+    .boot-inner { text-align: center; }
+    .boot-inner .brand-logo { margin: 0 auto 16px; width: 56px; height: 56px; border-radius: 16px; }
+    .boot-inner b { display: block; font-family: var(--font-head); letter-spacing: .06em; color: var(--primary); }
+    .boot-inner small { color: var(--muted); }
+    .boot-bar { width: 180px; height: 4px; border-radius: 99px; background: #E2E8F0; margin: 16px auto 0; overflow: hidden; position: relative; }
+    .boot-bar::after { content: ''; position: absolute; inset: 0; width: 40%; background: var(--secondary); border-radius: 99px; animation: indet 1.1s infinite; }
+
+    /* Guide */
+    .guide-steps { counter-reset: g; display: grid; gap: 14px; }
+    .guide-step { display: flex; gap: 16px; padding: 18px; border: 1px solid var(--border-2); border-radius: 14px; background: var(--surface); }
+    .guide-step::before { counter-increment: g; content: counter(g); width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0; background: var(--primary); color: #fff; font-weight: 700; font-family: var(--font-head); }
+    .guide-step > div > b { display: block; margin-bottom: 4px; }
+    .guide-step p { color: var(--muted); font-size: 13.5px; }
+    .example { border: 1px solid var(--border-2); border-radius: 12px; overflow: hidden; font-size: 13px; }
+    .example .ex-row { display: grid; grid-template-columns: 140px 1fr; border-bottom: 1px solid var(--border-2); }
+    .example .ex-row:last-child { border-bottom: 0; }
+    .example .ex-row > div { padding: 10px 14px; overflow-wrap: anywhere; }
+    .example .ex-row > div:first-child { background: var(--surface-2); color: var(--muted); font-weight: 600; }
+
+    /* =====================================================================
+       11. RESPONSIVE
+       ===================================================================== */
+    /* Desktop: sidebar diperkecil manual */
+    @media (min-width: 1200px) {
+      body.sb-collapsed .sidebar { width: var(--sidebar-w-collapsed); }
+      body.sb-collapsed .main { margin-left: var(--sidebar-w-collapsed); }
+    }
+    /* Tablet: sidebar mini otomatis, dapat diperluas sebagai overlay */
+    @media (min-width: 768px) and (max-width: 1199.98px) {
+      .sidebar { width: var(--sidebar-w-collapsed); }
+      .main { margin-left: var(--sidebar-w-collapsed); }
+      body.sb-expanded .sidebar { width: var(--sidebar-w); box-shadow: var(--shadow-lg); }
+    }
+    /* Mode mini (desktop collapsed / tablet default) */
+    @media (min-width: 1200px) {
+      body.sb-collapsed .brand-text, body.sb-collapsed .nav-label, body.sb-collapsed .nav-item span,
+      body.sb-collapsed .nav-badge, body.sb-collapsed .user-meta, body.sb-collapsed .btn-logout span { display: none; }
+      body.sb-collapsed .nav-item, body.sb-collapsed .btn-logout { justify-content: center; }
+      body.sb-collapsed .brand, body.sb-collapsed .user-card { justify-content: center; padding-left: 0; padding-right: 0; }
+    }
+    @media (min-width: 768px) and (max-width: 1199.98px) {
+      body:not(.sb-expanded) .brand-text, body:not(.sb-expanded) .nav-label, body:not(.sb-expanded) .nav-item span,
+      body:not(.sb-expanded) .nav-badge, body:not(.sb-expanded) .user-meta, body:not(.sb-expanded) .btn-logout span { display: none; }
+      body:not(.sb-expanded) .nav-item, body:not(.sb-expanded) .btn-logout { justify-content: center; }
+      body:not(.sb-expanded) .brand, body:not(.sb-expanded) .user-card { justify-content: center; padding-left: 0; padding-right: 0; }
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-3 { grid-template-columns: 1fr 1fr; }
+      .grid-3 > :last-child { grid-column: 1 / -1; }
+      .grid-2 { grid-template-columns: 1fr; }
+      .summary-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .clock { display: none; }
+    }
+    /* Mobile: drawer */
+    @media (max-width: 767.98px) {
+      .sidebar { transform: translateX(-100%); width: min(var(--sidebar-w), 86vw); box-shadow: var(--shadow-lg); }
+      body.drawer-open .sidebar { transform: none; }
+      .main { margin-left: 0; }
+      .topbar { padding: 10px 14px; gap: 10px; min-height: 62px; }
+      .topbar h1 { font-size: 17px; }
+      .breadcrumb { display: none; }
+      .clock, .profile-text { display: none; }
+      .profile { padding: 3px; }
+      .conn .txt { display: none; }
+      .conn { padding: 0 12px; }
+      .content { padding: 16px 14px; }
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+      .stat { padding: 16px; }
+      .stat-value { font-size: 24px; }
+      .stat-icon { width: 38px; height: 38px; }
+      .grid-3, .grid-2 { grid-template-columns: 1fr; }
+      .summary-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .hero { padding: 22px; }
+      .hero h2 { font-size: 20px; }
+      .hero .btn { width: 100%; }
+      .card-head { padding: 16px 16px 0; }
+      .card-body, .card-pad { padding: 16px; }
+      .dropzone { padding: 28px 16px; }
+      .file-actions .btn { flex: 1 1 100%; }
+      .modal-overlay { padding: 12px; align-items: flex-end; }
+      .modal { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); border-radius: 18px; }
+      .modal-head { padding: 20px 18px 0; }
+      .modal-body { padding: 14px 18px 4px; }
+      .modal-actions { padding: 16px 18px 18px; }
+      .modal-actions .btn { flex: 1 1 auto; }
+      .example .ex-row { grid-template-columns: 1fr; }
+      .login-top, .login-form { padding-left: 22px; padding-right: 22px; }
+      #toastRoot { left: 14px; right: 14px; top: 14px; bottom: auto; max-width: none; }
+      .tbl-foot { justify-content: center; }
+    }
+    @media (max-width: 380px) {
+      .stats { grid-template-columns: 1fr; }
+      .summary-chips { grid-template-columns: 1fr 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- ===================== BOOT SPLASH ===================== -->
+  <div class="boot" id="boot">
+    <div class="boot-inner">
+      <div class="brand-logo"><i data-lucide="database"></i></div>
+      <b>STOCK OPNAME DATABASE</b>
+      <small>Menghubungkan ke server…</small>
+      <div class="boot-bar"></div>
+    </div>
+  </div>
+
+  <!-- ===================== APP SHELL ===================== -->
+  <div class="app locked" id="app" aria-hidden="true">
+    <aside class="sidebar" id="sidebar" aria-label="Navigasi utama">
+      <div class="brand">
+        <div class="brand-logo"><i data-lucide="database"></i></div>
+        <div class="brand-text">
+          <b>STOCK OPNAME</b>
+          <b>DATABASE</b>
+          <small>Update Center</small>
+        </div>
+      </div>
+      <nav class="nav">
+        <div class="nav-label">MENU UTAMA</div>
+        <button class="nav-item active" data-view="dashboard" title="Dashboard"><i data-lucide="layout-dashboard"></i><span>Dashboard</span></button>
+        <button class="nav-item" data-view="upload" title="Upload &amp; Update"><i data-lucide="cloud-upload"></i><span>Upload &amp; Update</span><em class="nav-badge hidden" id="navBadge">1</em></button>
+        <button class="nav-item" data-view="history" title="Riwayat Update"><i data-lucide="history"></i><span>Riwayat Update</span></button>
+        <div class="nav-label">BANTUAN</div>
+        <button class="nav-item" data-view="guide" title="Panduan"><i data-lucide="book-open"></i><span>Panduan</span></button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="user-card">
+          <div class="avatar" data-bind="initials">--</div>
+          <div class="user-meta">
+            <b data-bind="userName">-</b>
+            <small data-bind="userRole">-</small>
+          </div>
+        </div>
+        <button class="btn-logout" id="btnLogout" title="Logout"><i data-lucide="log-out"></i><span>Logout</span></button>
+      </div>
+    </aside>
+    <div class="backdrop" id="backdrop"></div>
+
+    <div class="main">
+      <header class="topbar">
+        <button class="icon-btn" id="btnMenu" aria-label="Buka/tutup menu"><i data-lucide="menu"></i></button>
+        <div class="topbar-title">
+          <div class="breadcrumb"><i data-lucide="home"></i><span>Stock Opname</span><i data-lucide="chevron-right"></i><b id="crumb">Dashboard</b></div>
+          <h1 id="pageTitle">Dashboard</h1>
+        </div>
+        <div class="topbar-right">
+          <div class="chip clock"><i data-lucide="calendar-clock"></i><span id="clock" class="num">-</span></div>
+          <div class="chip conn" id="conn" title="Status koneksi database"><span class="dot"></span><span class="txt">Memeriksa…</span></div>
+          <div class="profile" title="Profil pengguna">
+            <div class="avatar sm" data-bind="initials">--</div>
+            <div class="profile-text"><b data-bind="userName">-</b><small data-bind="userRole">-</small></div>
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- ===================== DASHBOARD ===================== -->
+        <section class="view active" id="view-dashboard">
+          <div class="hero">
+            <div>
+              <div class="hero-tag"><i data-lucide="sparkles"></i>DATABASE ITEM STOCK OPNAME</div>
+              <h2>Selamat datang, <span data-bind="userName">-</span></h2>
+              <p>Perbarui daftar Nama Item pada sheet <b>DB ITEM SO</b> dari file Stock Opname Template (.xlsx). Informasi UOM &gt; Alt UOM dibentuk otomatis dari sheet <b>RCV</b>.</p>
+            </div>
+            <button class="btn btn-lg btn-light" data-go="upload"><i data-lucide="cloud-upload"></i>Mulai Update Database</button>
+          </div>
+
+          <div class="section-gap" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <div>
+              <h3 style="font-size:16px">Ringkasan Database</h3>
+              <p class="muted" style="font-size:13px">Diperbarui: <span id="statsCheckedAt">-</span></p>
+            </div>
+            <button class="btn btn-secondary btn-sm" id="btnRefreshStats"><span class="spinner"></span><i class="btn-icon" data-lucide="refresh-cw"></i>Muat Ulang</button>
+          </div>
+
+          <div class="stats" style="margin-top:14px">
+            <div class="stat tone-blue">
+              <div class="stat-top"><span class="stat-label">Total Item Database</span><div class="stat-icon"><i data-lucide="database"></i></div></div>
+              <div class="stat-value" id="stTotalDb"><span class="skeleton">0000</span></div>
+              <div class="stat-sub" id="stTotalDbSub">Sheet DB ITEM SO</div>
+            </div>
+            <div class="stat tone-cyan">
+              <div class="stat-top"><span class="stat-label">Total Item Upload Terakhir</span><div class="stat-icon"><i data-lucide="file-spreadsheet"></i></div></div>
+              <div class="stat-value" id="stUpload"><span class="skeleton">0000</span></div>
+              <div class="stat-sub" id="stUploadSub">-</div>
+            </div>
+            <div class="stat tone-green">
+              <div class="stat-top"><span class="stat-label">Total Item Matched</span><div class="stat-icon"><i data-lucide="circle-check"></i></div></div>
+              <div class="stat-value" id="stMatched"><span class="skeleton">0000</span></div>
+              <div class="stat-sub" id="stMatchedSub">-</div>
+            </div>
+            <div class="stat tone-red">
+              <div class="stat-top"><span class="stat-label">Total Item Not Matched</span><div class="stat-icon"><i data-lucide="triangle-alert"></i></div></div>
+              <div class="stat-value" id="stNotMatched"><span class="skeleton">0000</span></div>
+              <div class="stat-sub" id="stNotMatchedSub">-</div>
+            </div>
+          </div>
+
+          <div class="grid-3 section-gap">
+            <div class="card">
+              <div class="card-head"><div><h3>Update Terakhir</h3><p>Proses update berhasil terakhir</p></div><span id="lastStatusBadge"></span></div>
+              <div class="card-body" id="lastUpdateBox"><div class="empty"><div class="e-icon"><i data-lucide="inbox"></i></div><b>Memuat…</b></div></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><div><h3>Rasio Kecocokan RCV</h3><p>Item unik upload terakhir</p></div></div>
+              <div class="card-body">
+                <div class="donut-wrap">
+                  <div class="donut" id="donut" style="--p:0"><span id="donutPct">0%</span></div>
+                  <div class="legend">
+                    <div><i style="background:var(--success)"></i>Matched: <b class="num" id="lgMatched">-</b></div>
+                    <div><i style="background:#FDE2E2"></i>Not Matched: <b class="num" id="lgNotMatched">-</b></div>
+                    <div class="muted" style="font-size:12px">Konversi aktif di DB: <b class="num" id="lgConv">-</b></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-head"><div><h3>Aktivitas Terbaru</h3><p>5 proses terakhir</p></div><button class="btn btn-ghost btn-sm" data-go="history">Lihat semua<i data-lucide="arrow-right"></i></button></div>
+              <div class="card-body" style="padding-top:6px"><ul class="activity" id="recentList"></ul></div>
+            </div>
+          </div>
+
+          <div class="card section-gap">
+            <div class="card-head"><div><h3>Koneksi Database</h3><p>Status sheet yang digunakan aplikasi</p></div>
+              <button class="btn btn-secondary btn-sm" id="btnDbReport"><span class="spinner"></span><i class="btn-icon" data-lucide="download"></i>Unduh Laporan Database</button></div>
+            <div class="card-body"><div class="file-tags" id="dbInfo"></div></div>
+          </div>
+        </section>
+
+        <!-- ===================== UPLOAD & UPDATE ===================== -->
+        <section class="view" id="view-upload">
+          <div class="stepper" id="stepper">
+            <div class="step active" data-step="1"><span class="step-n">1</span><div class="step-t"><b>Pilih File</b><small>Upload .xlsx</small></div></div>
+            <div class="step" data-step="2"><span class="step-n">2</span><div class="step-t"><b>Preview Data</b><small>Normalisasi &amp; cek RCV</small></div></div>
+            <div class="step" data-step="3"><span class="step-n">3</span><div class="step-t"><b>Proses Update</b><small>Tulis ke DB ITEM SO</small></div></div>
+            <div class="step" data-step="4"><span class="step-n">4</span><div class="step-t"><b>Selesai</b><small>Laporan hasil</small></div></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><div><h3>Upload File Stock Opname</h3><p>Nama Item dibaca dari kolom A mulai baris 3</p></div></div>
+              <div class="card-body">
+                <input type="file" id="fileInput" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="sr-only">
+                <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Pilih atau tarik file Excel">
+                  <div class="dz-icon"><i data-lucide="cloud-upload"></i></div>
+                  <h3 id="dzTitle">Tarik &amp; lepas file Excel di sini</h3>
+                  <p id="dzText">atau klik tombol di bawah untuk memilih file dari perangkat Anda</p>
+                  <div class="dz-actions"><button type="button" class="btn btn-primary" id="btnBrowse"><i data-lucide="folder-open"></i>Browse File</button></div>
+                  <div class="dz-meta"><span class="badge badge-info">.XLSX</span><span class="badge badge-muted" id="dzLimit">Maks. 15 MB</span><span class="badge badge-muted" id="dzRows">Maks. 30.000 baris</span></div>
+                </div>
+
+                <div id="fileBox" class="hidden">
+                  <div class="file-card">
+                    <div class="file-icon"><i data-lucide="file-spreadsheet"></i></div>
+                    <div class="file-info">
+                      <b id="fName">-</b>
+                      <div class="file-tags">
+                        <span class="badge badge-muted"><i data-lucide="hard-drive"></i><span id="fSize">-</span></span>
+                        <span class="badge badge-muted"><i data-lucide="layers"></i>Sheet: <span id="fSheet">-</span></span>
+                        <span class="badge badge-info"><i data-lucide="rows-3"></i><span id="fRows">-</span> Nama Item terdeteksi</span>
+                        <span class="badge" id="fStatus"></span>
+                      </div>
+                    </div>
+                  </div>
+                  <div id="fileWarnings"></div>
+                  <div class="file-actions">
+                    <button class="btn btn-danger-outline" id="btnClearFile"><i data-lucide="trash-2"></i>Hapus File</button>
+                    <span class="grow"></span>
+                    <button class="btn btn-secondary" id="btnPreview"><span class="spinner"></span><i class="btn-icon" data-lucide="scan-search"></i>Preview Data</button>
+                    <button class="btn btn-success" id="btnProcess" disabled><span class="spinner"></span><i class="btn-icon" data-lucide="play"></i>Proses Update</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><div><h3>Ketentuan File</h3><p>Pastikan file sesuai template</p></div></div>
+              <div class="card-body">
+                <ul class="rules">
+                  <li><span class="r-icon"><i data-lucide="file-check-2"></i></span><div>Format <b>.xlsx</b> (Stock Opname Template). File .xls/.csv tidak diterima.</div></li>
+                  <li><span class="r-icon"><i data-lucide="list-checks"></i></span><div>Baris 1 judul, baris 2 header <code>Nama Item | Jumlah | UOM | Alt UOM</code>.</div></li>
+                  <li><span class="r-icon"><i data-lucide="hash"></i></span><div>Hanya kolom <b>A (Nama Item)</b> mulai baris 3 yang digunakan. Jumlah, UOM, Alt UOM diabaikan.</div></li>
+                  <li><span class="r-icon"><i data-lucide="sparkles"></i></span><div>Spasi setelah kode dihapus: <code>[IB10400030] Sugar</code> → <code>[IB10400030]Sugar</code>.</div></li>
+                  <li><span class="r-icon"><i data-lucide="copy"></i></span><div>Nama Item duplikat ditulis <b>satu kali</b> (kemunculan pertama) dan dilaporkan di preview.</div></li>
+                  <li><span class="r-icon"><i data-lucide="shield-check"></i></span><div>Snapshot kolom A:B dibuat otomatis sebelum update dan dapat dipulihkan.</div></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- PREVIEW -->
+          <div class="card section-gap hidden" id="previewCard">
+            <div class="card-head">
+              <div><h3>Preview Data</h3><p id="previewSubtitle">-</p></div>
+              <span class="badge badge-info" id="previewFileBadge"></span>
+            </div>
+            <div class="card-body">
+              <div class="summary-chips" id="previewChips"></div>
+              <div class="section-gap" id="previewAlerts" style="display:grid;gap:10px;margin-top:14px"></div>
+              <div class="toolbar section-gap" style="margin-top:16px">
+                <div class="search-wrap"><i data-lucide="search"></i><input class="search" id="pvSearch" type="search" placeholder="Cari nama item atau nomor baris…" autocomplete="off"></div>
+                <div class="seg" id="pvFilter" role="tablist">
+                  <button class="active" data-filter="all">Semua<span class="cnt" data-cnt="all">0</span></button>
+                  <button data-filter="matched">Matched<span class="cnt" data-cnt="matched">0</span></button>
+                  <button data-filter="notmatched">Not Matched<span class="cnt" data-cnt="notmatched">0</span></button>
+                  <button data-filter="dup">Duplikat<span class="cnt" data-cnt="dup">0</span></button>
+                </div>
+                <select class="select" id="pvSize" aria-label="Jumlah baris per halaman">
+                  <option value="25">25 / halaman</option><option value="50" selected>50 / halaman</option><option value="100">100 / halaman</option><option value="250">250 / halaman</option>
+                </select>
+              </div>
+              <div class="table-wrap">
+                <table class="tbl">
+                  <thead><tr><th class="c-no">No</th><th class="c-row">Baris</th><th>Nama Item Excel</th><th>Nama Item Normalisasi</th><th>Status RCV</th><th>UOM &gt; Alt UOM (hasil)</th></tr></thead>
+                  <tbody id="pvBody"></tbody>
+                </table>
+              </div>
+              <div class="tbl-foot"><span id="pvInfo">-</span><div class="pager" id="pvPager"></div></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== RESULT ===================== -->
+        <section class="view" id="view-result">
+          <div class="hero" style="background:radial-gradient(900px 300px at 100% 0%, rgba(6,182,212,.35), transparent 60%), linear-gradient(120deg,#14532D 0%,#15803D 50%,#16A34A 100%)">
+            <div>
+              <div class="hero-tag" style="color:#BBF7D0"><i data-lucide="badge-check"></i>UPDATE BERHASIL</div>
+              <h2>Database Stock Opname telah diperbarui</h2>
+              <p style="color:#DCFCE7" id="resSubtitle">-</p>
+            </div>
+          </div>
+          <div class="stats stats-3 section-gap" id="resStats"></div>
+          <div class="card section-gap">
+            <div class="card-head">
+              <div><h3>Item Tidak Ditemukan di RCV (NOT MATCHED)</h3><p>Kolom A tetap diperbarui, kolom B dikosongkan untuk item berikut</p></div>
+              <span class="badge badge-danger" id="resNmBadge">0</span>
+            </div>
+            <div class="card-body">
+              <div class="toolbar">
+                <div class="search-wrap"><i data-lucide="search"></i><input class="search" id="nmSearch" type="search" placeholder="Cari item not matched…" autocomplete="off"></div>
+                <select class="select" id="nmSize" aria-label="Jumlah baris per halaman"><option value="25">25 / halaman</option><option value="50" selected>50 / halaman</option><option value="100">100 / halaman</option></select>
+              </div>
+              <div class="table-wrap">
+                <table class="tbl" style="min-width:520px">
+                  <thead><tr><th class="c-no">No</th><th class="c-row">Baris Excel</th><th>Nama Item</th><th class="c-status">Status</th></tr></thead>
+                  <tbody id="nmBody"></tbody>
+                </table>
+              </div>
+              <div class="tbl-foot"><span id="nmInfo">-</span><div class="pager" id="nmPager"></div></div>
+            </div>
+          </div>
+          <div class="file-actions section-gap">
+            <button class="btn btn-primary" id="btnResultReport"><i data-lucide="download"></i>Download Laporan Excel</button>
+            <button class="btn btn-secondary" data-go="history"><i data-lucide="history"></i>Lihat Riwayat Update</button>
+            <span class="grow"></span>
+            <button class="btn btn-ghost" data-go="dashboard"><i data-lucide="arrow-left"></i>Kembali ke Dashboard</button>
+          </div>
+        </section>
+
+        <!-- ===================== HISTORY ===================== -->
+        <section class="view" id="view-history">
+          <div class="card" id="snapshotCard">
+            <div class="card-head">
+              <div><h3>Snapshot Pemulihan</h3><p>Salinan kolom A:B DB ITEM SO sebelum update terakhir</p></div>
+              <button class="btn btn-danger-outline btn-sm" id="btnRestore" disabled><span class="spinner"></span><i class="btn-icon" data-lucide="archive-restore"></i>Pulihkan Snapshot</button>
+            </div>
+            <div class="card-body"><div class="file-tags" id="snapshotInfo"><span class="badge badge-muted">Memuat…</span></div></div>
+          </div>
+
+          <div class="card section-gap">
+            <div class="card-head">
+              <div><h3>Riwayat Update</h3><p>Sumber: sheet <b>LOG UPDATE</b> · <span id="histTotal">0</span> catatan</p></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn btn-secondary btn-sm" id="btnHistReport"><span class="spinner"></span><i class="btn-icon" data-lucide="download"></i>Laporan Database</button>
+                <button class="btn btn-secondary btn-sm" id="btnHistRefresh"><span class="spinner"></span><i class="btn-icon" data-lucide="refresh-cw"></i>Muat Ulang</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="toolbar">
+                <div class="search-wrap"><i data-lucide="search"></i><input class="search" id="hiSearch" type="search" placeholder="Cari user, file, atau keterangan…" autocomplete="off"></div>
+                <div class="seg" id="hiFilter">
+                  <button class="active" data-filter="all">Semua</button>
+                  <button data-filter="ok">Berhasil</button>
+                  <button data-filter="fail">Gagal</button>
+                  <button data-filter="restore">Pemulihan</button>
+                </div>
+                <select class="select" id="hiSize" aria-label="Jumlah baris per halaman"><option value="10">10 / halaman</option><option value="25" selected>25 / halaman</option><option value="50">50 / halaman</option></select>
+              </div>
+              <div class="table-wrap">
+                <table class="tbl" style="min-width:1100px">
+                  <thead><tr><th>Waktu</th><th>User</th><th>Nama File</th><th>Total Upload</th><th>Item Unik</th><th>Matched</th><th>Not Matched</th><th>Duplikat</th><th>Durasi</th><th>Status</th><th>Keterangan</th></tr></thead>
+                  <tbody id="hiBody"></tbody>
+                </table>
+              </div>
+              <div class="tbl-foot"><span id="hiInfo">-</span><div class="pager" id="hiPager"></div></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== GUIDE ===================== -->
+        <section class="view" id="view-guide">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><div><h3>Langkah Penggunaan</h3><p>Alur update database Stock Opname</p></div></div>
+              <div class="card-body">
+                <div class="guide-steps">
+                  <div class="guide-step"><div><b>Siapkan file Stock Opname Template (.xlsx)</b><p>Baris 1 judul, baris 2 header (Nama Item, Jumlah, UOM, Alt UOM), data mulai baris 3. Hanya kolom A yang dipakai.</p></div></div>
+                  <div class="guide-step"><div><b>Upload file</b><p>Buka menu <b>Upload &amp; Update</b>, tarik file ke area upload atau klik <b>Browse File</b>. Sistem memvalidasi format, header, dan jumlah data.</p></div></div>
+                  <div class="guide-step"><div><b>Preview Data</b><p>Klik <b>Preview Data</b> untuk melihat hasil normalisasi, status MATCHED / NOT MATCHED terhadap RCV, dan duplikat. Belum ada data yang diubah pada tahap ini.</p></div></div>
+                  <div class="guide-step"><div><b>Proses Update</b><p>Klik <b>Proses Update</b> lalu konfirmasi. Sistem membuat snapshot, menulis kolom A &amp; B DB ITEM SO secara batch, memverifikasi, lalu mencatat ke LOG UPDATE.</p></div></div>
+                  <div class="guide-step"><div><b>Periksa hasil &amp; unduh laporan</b><p>Tinjau ringkasan dan daftar item NOT MATCHED, lalu unduh laporan Excel. Bila diperlukan, pulihkan data lewat <b>Riwayat Update → Pulihkan Snapshot</b>.</p></div></div>
+                </div>
+              </div>
+            </div>
+            <div>
+              <div class="card">
+                <div class="card-head"><div><h3>Contoh Hasil</h3><p>Excel → DB ITEM SO</p></div></div>
+                <div class="card-body">
+                  <div class="example">
+                    <div class="ex-row"><div>Excel (kolom A)</div><div class="mono">[IB10400030] Sugar Brown Sachet</div></div>
+                    <div class="ex-row"><div>Normalisasi</div><div class="mono">[IB10400030]Sugar Brown Sachet</div></div>
+                    <div class="ex-row"><div>Data RCV</div><div class="mono">1 · pcs<br>1 · [HS] BROWN SUGAR<br>1 · [MULA MULA] BROWN SUGAR</div></div>
+                    <div class="ex-row"><div>DB ITEM SO kolom B</div><div class="mono">1 pcs | 1 [HS] BROWN SUGAR | 1 [MULA MULA] BROWN SUGAR</div></div>
+                  </div>
+                </div>
+              </div>
+              <div class="card section-gap">
+                <div class="card-head"><div><h3>Aturan Penting</h3></div></div>
+                <div class="card-body">
+                  <ul class="rules">
+                    <li><span class="r-icon"><i data-lucide="check"></i></span><div>Hanya kolom A &amp; B DB ITEM SO yang diubah. Sheet, kolom, dan format lain tidak disentuh.</div></li>
+                    <li><span class="r-icon"><i data-lucide="triangle-alert"></i></span><div>Item yang tidak ada di RCV tetap ditulis di kolom A, kolom B dikosongkan, dan masuk laporan NOT MATCHED.</div></li>
+                    <li><span class="r-icon"><i data-lucide="rotate-ccw"></i></span><div>Jika penulisan gagal, database dikembalikan otomatis ke kondisi sebelum update.</div></li>
+                    <li><span class="r-icon"><i data-lucide="lock"></i></span><div>Sesi login berakhir otomatis setelah tidak aktif. Login ulang tidak menghapus file yang sedang dipilih.</div></li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+      <footer class="footer">STOCK OPNAME DATABASE · <span id="appVersion">v1.0.0</span> · Google Apps Script</footer>
+    </div>
+  </div>
+
+  <!-- ===================== LOGIN MODAL ===================== -->
+  <div class="login-layer hidden" id="loginLayer" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <div class="login-card">
+      <div class="login-top">
+        <div class="brand-logo"><i data-lucide="database"></i></div>
+        <h2 id="loginTitle">STOCK OPNAME DATABASE</h2>
+        <p>Masuk untuk mengelola dan memperbarui database item Stock Opname.</p>
+      </div>
+      <form class="login-form" id="loginForm" novalidate autocomplete="on">
+        <div id="loginAlert"></div>
+        <div class="field">
+          <label for="lgUser">Username</label>
+          <div class="input-wrap"><i data-lucide="user"></i><input class="input" id="lgUser" name="username" autocomplete="username" placeholder="Masukkan username" maxlength="64" required></div>
+        </div>
+        <div class="field">
+          <label for="lgPass">Password</label>
+          <div class="input-wrap"><i data-lucide="key-round"></i>
+            <input class="input has-action" id="lgPass" name="password" type="password" autocomplete="current-password" placeholder="Masukkan password" maxlength="256" required>
+            <button type="button" class="input-action" id="btnTogglePass" aria-label="Tampilkan password"><i data-lucide="eye"></i></button>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-navy btn-lg btn-block" id="btnLogin"><span class="spinner"></span><i class="btn-icon" data-lucide="log-in"></i><span id="btnLoginText">Masuk</span></button>
+        <div class="login-foot"><i data-lucide="shield-check"></i>Akses terbatas untuk personel berwenang</div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================== PROCESSING MODAL ===================== -->
+  <div class="modal-overlay hidden" id="procLayer" role="dialog" aria-modal="true" aria-labelledby="procTitle" aria-live="polite">
+    <div class="modal tone-primary">
+      <div class="modal-head">
+        <div class="modal-icon" id="procIcon"><span class="spinner" style="width:24px;height:24px"></span></div>
+        <div><h3 id="procTitle">Memproses…</h3><p id="procSub">Mohon tunggu, jangan menutup halaman ini.</p></div>
+      </div>
+      <div class="modal-body">
+        <ul class="proc-steps" id="procSteps"></ul>
+        <div class="progress indeterminate" id="procProgress"><div class="bar"></div></div>
+        <div class="proc-meta"><span id="procState">Menunggu respons server…</span><span class="num" id="procTimer">0,0 dtk</span></div>
+      </div>
+      <div class="modal-actions" style="padding-top:10px"></div>
+    </div>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toastRoot" aria-live="polite"></div>
+
+  <script>
+  'use strict';
+  /* =====================================================================
+     1. STATE & UTIL
+     ===================================================================== */
+  const App = {
+    token: null,
+    user: null,
+    info: null,
+    stats: null,
+    limits: { maxRows: 30000, maxFileBytes: 15 * 1024 * 1024, excelHeaderRow: 2, excelStartRow: 3, excelHeaders: ['Nama Item', 'Jumlah', 'UOM', 'Alt UOM'], separator: ' | ' },
+    view: 'dashboard',
+    file: null,      // hasil parsing Excel di browser
+    preview: null,   // hasil previewUpdate
+    result: null,    // hasil executeDatabaseUpdate
+    history: null,
+    busy: {}
+  };
+
+  const TOKEN_KEY = 'so_db_session';
+  const Store = (() => {
+    let mem = null;
+    return {
+      get() { try { return sessionStorage.getItem(TOKEN_KEY) || mem; } catch (e) { return mem; } },
+      set(v) { mem = v; try { sessionStorage.setItem(TOKEN_KEY, v); } catch (e) { /* storage diblokir: pakai memori */ } },
+      clear() { mem = null; try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) { /* abaikan */ } }
+    };
+  })();
+
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (n) => (n === null || n === undefined || n === '' || isNaN(n)) ? '—' : Number(n).toLocaleString('id-ID');
+  const pct = (a, b) => b ? Math.round((a / b) * 1000) / 10 : 0;
+  const fmtPct = (v) => v.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%';
+  const fmtBytes = (b) => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' KB' : (b / 1048576).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + ' MB';
+  const fmtSec = (ms) => (ms / 1000).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + ' dtk';
+  const headerKey = (v) => String(v == null ? '' : v).replace(/\s+/g, '').toLowerCase();
+  const initials = (name) => String(name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('') || '?';
+  const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+  /** Sama persis dengan normalizeItemName() di Code.gs (hanya untuk tampilan lokal). */
+  function normalizeItemName(value) {
+    if (value === null || value === undefined) return '';
+    const s = String(value).trim();
+    return s ? s.replace(/^(\[[^\]\r\n]*\])\s+/, '$1') : '';
+  }
+
+  /** Ganti <i data-lucide> menjadi SVG, hanya di dalam root (hemat untuk tabel besar). */
+  function refreshIcons(root) {
+    if (!window.lucide || !lucide.icons || !lucide.createElement) return;
+    $$('i[data-lucide]', root).forEach((el) => {
+      const name = el.dataset.lucide;
+      const node = lucide.icons[name.replace(/(^|-)([a-z0-9])/g, (m, d, ch) => ch.toUpperCase())];
+      if (!node) return;
+      const svg = lucide.createElement(node);
+      svg.setAttribute('class', ('lucide lucide-' + name + ' ' + el.className).trim());
+      if (el.getAttribute('style')) svg.setAttribute('style', el.getAttribute('style'));
+      svg.setAttribute('aria-hidden', 'true');
+      el.replaceWith(svg);
+    });
+  }
+
+  function setBtnLoading(btn, loading) {
+    if (!btn) return;
+    btn.classList.toggle('loading', !!loading);
+    btn.disabled = !!loading || btn.dataset.lockDisabled === '1';
+  }
+
+  function stamp() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes());
+  }
+
+  /* =====================================================================
+     2. SERVER API (google.script.run → Promise)
+     ===================================================================== */
+  function api(fn, ...args) {
+    return new Promise((resolve, reject) => {
+      if (!(window.google && google.script && google.script.run)) {
+        reject({ code: 'NO_GAS', message: 'Aplikasi harus dibuka melalui URL Web App Google Apps Script.' });
+        return;
+      }
+      google.script.run
+        .withSuccessHandler((res) => {
+          if (!res || typeof res !== 'object') {
+            reject({ code: 'EMPTY_RESPONSE', message: 'Server tidak mengembalikan respons yang valid.' });
+            return;
+          }
+          setConn('ok');
+          if (res.ok) { resolve(res.data); return; }
+          if (res.code === 'SESSION_EXPIRED') onSessionExpired(res.message);
+          reject(res);
+        })
+        .withFailureHandler((err) => {
+          setConn('down');
+          reject({ code: 'NETWORK', message: 'Koneksi ke server gagal: ' + ((err && err.message) || err || 'tidak diketahui') + '. Periksa koneksi internet lalu coba lagi.' });
+        })[fn](...args);
+    });
+  }
+
+  function setConn(state, label) {
+    const el = $('#conn');
+    el.classList.remove('ok', 'warn', 'down');
+    if (state) el.classList.add(state);
+    const text = label || ({ ok: 'Database Terhubung', warn: 'Database Bermasalah', down: 'Koneksi Terputus' }[state] || 'Memeriksa…');
+    $('.txt', el).textContent = text;
+    el.title = 'Status koneksi: ' + text;
+  }
+
+  async function pingConnection() {
+    if (!navigator.onLine) { setConn('down', 'Offline'); return; }
+    try {
+      const r = await api('pingServer');
+      setConn(r.database ? 'ok' : 'warn');
+    } catch (e) { /* setConn sudah ditangani */ }
+  }
+
+  /* =====================================================================
+     3. MODAL, TOAST, PROCESSING
+     ===================================================================== */
+  const Modal = (() => {
+    const stack = [];
+    function open(o) {
+      return new Promise((resolve) => {
+        const el = document.createElement('div');
+        el.className = 'modal-overlay';
+        el.setAttribute('role', 'dialog');
+        el.setAttribute('aria-modal', 'true');
+        const dismissible = o.dismissible !== false;
+        const actions = o.actions || [{ label: 'Tutup', value: true, variant: 'primary' }];
+        el.innerHTML =
+          '<div class="modal modal-' + (o.size || 'md') + ' tone-' + (o.tone || 'primary') + '">' +
+            (dismissible ? '<button class="modal-close" data-close aria-label="Tutup"><i data-lucide="x"></i></button>' : '') +
+            '<div class="modal-head">' +
+              (o.icon ? '<div class="modal-icon"><i data-lucide="' + esc(o.icon) + '"></i></div>' : '') +
+              '<div><h3>' + esc(o.title) + '</h3>' + (o.subtitle ? '<p>' + esc(o.subtitle) + '</p>' : '') + '</div>' +
+            '</div>' +
+            '<div class="modal-body">' + (o.html || '') + '</div>' +
+            '<div class="modal-actions">' + actions.map((a, i) =>
+              '<button class="btn btn-' + (a.variant || 'secondary') + '" data-idx="' + i + '">' +
+              (a.icon ? '<i data-lucide="' + esc(a.icon) + '"></i>' : '') + '<span>' + esc(a.label) + '</span></button>').join('') +
+            '</div>' +
+          '</div>';
+        let closed = false;
+        const entry = { el, close: (v) => close(v) };
+        const prevFocus = document.activeElement;
+        function close(val) {
+          if (closed) return;
+          closed = true;
+          el.classList.remove('show');
+          document.removeEventListener('keydown', onKey);
+          const i = stack.indexOf(entry);
+          if (i >= 0) stack.splice(i, 1);
+          setTimeout(() => el.remove(), 200);
+          if (!stack.length && $('#procLayer').classList.contains('hidden')) document.body.classList.remove('modal-open');
+          if (prevFocus && prevFocus.focus) { try { prevFocus.focus(); } catch (e) { /* abaikan */ } }
+          resolve(val);
+        }
+        function onKey(e) {
+          if (stack[stack.length - 1] !== entry) return;
+          if (e.key === 'Escape' && dismissible) close(null);
+        }
+        el.addEventListener('click', (e) => {
+          if (e.target === el && dismissible) return close(null);
+          if (e.target.closest('[data-close]')) return close(null);
+          const b = e.target.closest('[data-idx]');
+          if (b) close(actions[Number(b.dataset.idx)].value);
+        });
+        document.addEventListener('keydown', onKey);
+        $('#modalRoot').appendChild(el);
+        stack.push(entry);
+        document.body.classList.add('modal-open');
+        refreshIcons(el);
+        requestAnimationFrame(() => el.classList.add('show'));
+        // Aksi berisiko: fokus awal ke tombol Batal agar Enter tidak langsung mengeksekusi.
+        const risky = (o.tone === 'danger' || o.tone === 'warning') && actions.length > 1;
+        const focusBtn = el.querySelector('.modal-actions .btn:' + (risky ? 'first-child' : 'last-child'));
+        if (focusBtn) setTimeout(() => focusBtn.focus(), 60);
+      });
+    }
+    function closeAll() { stack.slice().forEach((s) => s.close(null)); }
+    return { open, closeAll };
+  })();
+
+  function confirmModal(o) {
+    return Modal.open({
+      tone: o.tone || 'primary', icon: o.icon || 'circle-help', title: o.title, subtitle: o.subtitle, html: o.html, size: o.size,
+      actions: [
+        { label: o.cancelLabel || 'Batal', value: false, variant: 'secondary' },
+        { label: o.okLabel || 'Ya, Lanjutkan', value: true, variant: o.okVariant || 'primary', icon: o.okIcon }
+      ]
+    }).then((v) => v === true);
+  }
+
+  function errorModal(err, title) {
+    if (err && err.code === 'SESSION_EXPIRED') return Promise.resolve();
+    const code = (err && err.code) || 'ERROR';
+    const msg = (err && err.message) || String(err);
+    const hints = {
+      NETWORK: 'Periksa koneksi internet Anda, lalu ulangi proses. Data belum dikirim atau server tidak dapat dijangkau.',
+      BUSY: 'Pengguna lain sedang menjalankan update. Tunggu sejenak lalu coba lagi.',
+      NOT_CONFIGURED: 'Hubungi administrator untuk memeriksa konfigurasi Script Properties.',
+      SHEET_NOT_FOUND: 'Pastikan nama sheet pada spreadsheet database tidak diubah.',
+      INVALID_STRUCTURE: 'Pastikan header sheet sesuai struktur yang ditetapkan.',
+      PREVIEW_MISMATCH: 'Klik Preview Data kembali sebelum menjalankan update.',
+      NO_GAS: 'Buka aplikasi melalui URL deployment Web App.'
+    };
+    let html = '<p>' + esc(msg) + '</p>';
+    if (err && err.details && err.details.rolledBack === true) {
+      html += '<div class="alert alert-success" style="margin-top:12px"><i data-lucide="shield-check"></i><div><b>Data aman</b>Database telah dikembalikan ke kondisi sebelum update.</div></div>';
+    } else if (err && err.details && err.details.rolledBack === false) {
+      html += '<div class="alert alert-danger" style="margin-top:12px"><i data-lucide="triangle-alert"></i><div><b>Perlu tindakan</b>Rollback otomatis gagal. Buka Riwayat Update lalu gunakan Pulihkan Snapshot.</div></div>';
+    }
+    if (hints[code]) html += '<p class="muted" style="margin-top:10px;font-size:13px">' + esc(hints[code]) + '</p>';
+    html += '<span class="err-code">Kode: ' + esc(code) + '</span>';
+    return Modal.open({ tone: 'danger', icon: 'circle-x', title: title || 'Terjadi Kesalahan', html, actions: [{ label: 'Tutup', value: true, variant: 'danger' }] });
+  }
+
+  function toast(message, type) {
+    const el = document.createElement('div');
+    el.className = 'toast ' + (type || 'info');
+    const icon = { success: 'circle-check', error: 'circle-x', info: 'info' }[type || 'info'];
+    el.innerHTML = '<i data-lucide="' + icon + '"></i><div>' + esc(message) + '</div>';
+    $('#toastRoot').appendChild(el);
+    refreshIcons(el);
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 250); }, 3800);
+  }
+
+  const Processing = (() => {
+    let timer = null;
+    let started = 0;
+    const layer = () => $('#procLayer');
+    function open(title, sub, steps) {
+      $('#procTitle').textContent = title;
+      $('#procSub').textContent = sub || 'Mohon tunggu, jangan menutup halaman ini.';
+      $('#procIcon').innerHTML = '<span class="spinner" style="width:24px;height:24px"></span>';
+      $('#procIcon').parentElement.parentElement.className = 'modal tone-primary';
+      $('#procSteps').innerHTML = steps.map((s) => '<li><span class="ps-icon"><i data-lucide="circle"></i></span><span>' + esc(s) + '</span><span class="ps-ms"></span></li>').join('');
+      $('#procProgress').className = 'progress indeterminate';
+      $('#procProgress .bar').style.width = '';
+      $('#procState').textContent = 'Menyiapkan…';
+      refreshIcons(layer());
+      layer().classList.remove('hidden');
+      document.body.classList.add('modal-open');
+      requestAnimationFrame(() => layer().classList.add('show'));
+      started = Date.now();
+      clearInterval(timer);
+      timer = setInterval(() => { $('#procTimer').textContent = fmtSec(Date.now() - started); }, 100);
+    }
+    function setState(idx, state, ms) {
+      const li = $$('#procSteps li')[idx];
+      if (!li) return;
+      li.className = state;
+      const icon = { active: '<span class="spinner" style="width:16px;height:16px"></span>', done: '<i data-lucide="check"></i>', error: '<i data-lucide="x"></i>', waiting: '<i data-lucide="loader"></i>' }[state] || '<i data-lucide="circle"></i>';
+      $('.ps-icon', li).innerHTML = icon;
+      if (ms !== undefined) $('.ps-ms', li).textContent = ms < 1000 ? ms + ' ms' : fmtSec(ms);
+      refreshIcons(li);
+    }
+    function waitingFrom(idx, label) {
+      $$('#procSteps li').forEach((li, i) => { if (i >= idx) setState(i, i === idx ? 'active' : 'waiting'); });
+      $('#procState').textContent = label || 'Server sedang memproses…';
+    }
+    function complete(serverSteps, fromIdx) {
+      const lis = $$('#procSteps li');
+      lis.forEach((li, i) => {
+        if (i < fromIdx) { setState(i, 'done'); return; }
+        const s = serverSteps && serverSteps[i - fromIdx];
+        if (s) { $('span:nth-child(2)', li).textContent = s.name; setState(i, 'done', s.ms); }
+        else setState(i, 'done');
+      });
+      if (serverSteps && serverSteps.length > lis.length - fromIdx) {
+        serverSteps.slice(lis.length - fromIdx).forEach((s) => {
+          const li = document.createElement('li');
+          li.innerHTML = '<span class="ps-icon"></span><span>' + esc(s.name) + '</span><span class="ps-ms"></span>';
+          $('#procSteps').appendChild(li);
+          setState($$('#procSteps li').length - 1, 'done', s.ms);
+        });
+      }
+      $('#procProgress').className = 'progress';
+      $('#procProgress .bar').style.width = '100%';
+      $('#procState').textContent = 'Selesai';
+      $('#procIcon').innerHTML = '<i data-lucide="circle-check"></i>';
+      $('#procIcon').parentElement.parentElement.className = 'modal tone-success';
+      refreshIcons($('#procIcon'));
+      clearInterval(timer);
+    }
+    function fail(message) {
+      const active = $$('#procSteps li').findIndex((li) => li.classList.contains('active'));
+      if (active >= 0) setState(active, 'error');
+      $$('#procSteps li.waiting').forEach((li) => { li.className = ''; $('.ps-icon', li).innerHTML = '<i data-lucide="minus"></i>'; refreshIcons(li); });
+      $('#procProgress').className = 'progress';
+      $('#procState').textContent = message || 'Gagal';
+      clearInterval(timer);
+    }
+    function close(delay) {
+      return new Promise((res) => setTimeout(() => {
+        layer().classList.remove('show');
+        setTimeout(() => {
+          layer().classList.add('hidden');
+          if (!$('#modalRoot').children.length) document.body.classList.remove('modal-open');
+          res();
+        }, 180);
+      }, delay || 0));
+    }
+    return { open, setState, waitingFrom, complete, fail, close };
+  })();
+
+  /* =====================================================================
+     4. TABLE CONTROLLER (search, filter, pagination)
+     ===================================================================== */
+  function TableCtl(o) {
+    this.o = o;
+    this.data = [];
+    this.query = '';
+    this.filter = 'all';
+    this.page = 1;
+    this.pageSize = Number(o.size ? $(o.size).value : 25);
+    const self = this;
+    if (o.search) $(o.search).addEventListener('input', debounce((e) => { self.query = e.target.value.trim().toLowerCase(); self.page = 1; self.render(); }, 180));
+    if (o.size) $(o.size).addEventListener('change', (e) => { self.pageSize = Number(e.target.value); self.page = 1; self.render(); });
+    if (o.filterGroup) {
+      $(o.filterGroup).addEventListener('click', (e) => {
+        const b = e.target.closest('[data-filter]');
+        if (!b) return;
+        $$('[data-filter]', $(o.filterGroup)).forEach((x) => x.classList.toggle('active', x === b));
+        self.filter = b.dataset.filter;
+        self.page = 1;
+        self.render();
+      });
+    }
+    $(o.pager).addEventListener('click', (e) => {
+      const b = e.target.closest('[data-page]');
+      if (!b || b.disabled) return;
+      self.page = Number(b.dataset.page);
+      self.render();
+      const wrap = $(o.body).closest('.table-wrap');
+      if (wrap && wrap.getBoundingClientRect().top < 0) wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+  TableCtl.prototype.setData = function (data) {
+    this.data = data || [];
+    this.page = 1;
+    this.render();
+  };
+  TableCtl.prototype.reset = function () {
+    this.query = '';
+    this.filter = 'all';
+    if (this.o.search) $(this.o.search).value = '';
+    if (this.o.filterGroup) $$('[data-filter]', $(this.o.filterGroup)).forEach((x) => x.classList.toggle('active', x.dataset.filter === 'all'));
+  };
+  TableCtl.prototype.render = function () {
+    const o = this.o;
+    const q = this.query;
+    const rows = this.data.filter((r) => (!o.filterFn || o.filterFn(r, this.filter)) && (!q || r._s.indexOf(q) >= 0));
+    const total = rows.length;
+    const pages = Math.max(1, Math.ceil(total / this.pageSize));
+    if (this.page > pages) this.page = pages;
+    const startIdx = (this.page - 1) * this.pageSize;
+    const slice = rows.slice(startIdx, startIdx + this.pageSize);
+    $(o.body).innerHTML = slice.length
+      ? slice.map((r, i) => o.row(r, startIdx + i + 1)).join('')
+      : '<tr><td colspan="' + o.cols + '"><div class="empty"><div class="e-icon"><i data-lucide="' + (q ? 'search-x' : 'inbox') + '"></i></div><b>' + (q ? 'Tidak ada hasil' : (o.emptyTitle || 'Belum ada data')) + '</b>' + (q ? 'Tidak ada data yang cocok dengan pencarian "' + esc(q) + '".' : esc(o.emptyText || '')) + '</div></td></tr>';
+    $(o.info).textContent = total
+      ? 'Menampilkan ' + fmt(startIdx + 1) + '–' + fmt(startIdx + slice.length) + ' dari ' + fmt(total) + ' data' + (total !== this.data.length ? ' (difilter dari ' + fmt(this.data.length) + ')' : '')
+      : 'Tidak ada data';
+    $(o.pager).innerHTML = renderPager(this.page, pages);
+    refreshIcons($(o.body));
+    refreshIcons($(o.pager));
+    if (o.onRender) o.onRender(this);
+  };
+
+  function renderPager(page, pages) {
+    if (pages <= 1) return '';
+    const btn = (p, label, opts) => '<button type="button" data-page="' + p + '"' + (opts && opts.disabled ? ' disabled' : '') + (opts && opts.active ? ' class="active" aria-current="page"' : '') + ' aria-label="' + (opts && opts.aria || ('Halaman ' + p)) + '">' + label + '</button>';
+    let html = btn(page - 1, '<i data-lucide="chevron-left"></i>', { disabled: page <= 1, aria: 'Sebelumnya' });
+    const set = new Set([1, pages, page - 1, page, page + 1]);
+    if (page <= 3) { set.add(2); set.add(3); }
+    if (page >= pages - 2) { set.add(pages - 1); set.add(pages - 2); }
+    const list = Array.from(set).filter((p) => p >= 1 && p <= pages).sort((a, b) => a - b);
+    let prev = 0;
+    list.forEach((p) => {
+      if (p - prev > 1) html += '<span class="gap">…</span>';
+      html += btn(p, fmt(p), { active: p === page });
+      prev = p;
+    });
+    html += btn(page + 1, '<i data-lucide="chevron-right"></i>', { disabled: page >= pages, aria: 'Berikutnya' });
+    return html;
+  }
+
+  const statusBadge = (matched) => matched
+    ? '<span class="badge badge-success"><i data-lucide="circle-check"></i>MATCHED</span>'
+    : '<span class="badge badge-danger"><i data-lucide="circle-x"></i>NOT MATCHED</span>';
+
+  const previewTable = new TableCtl({
+    body: '#pvBody', info: '#pvInfo', pager: '#pvPager', search: '#pvSearch', size: '#pvSize', filterGroup: '#pvFilter', cols: 6,
+    emptyTitle: 'Belum ada data preview',
+    filterFn: (r, f) => f === 'all' || (f === 'dup' ? r.dup : !r.dup && (f === 'matched' ? r.matched : !r.matched)),
+    row: (r, no) => {
+      const changed = r.raw.trim() !== r.name;
+      return '<tr class="' + (r.dup ? 'row-dup' : '') + '">' +
+        '<td class="c-no">' + fmt(no) + '</td>' +
+        '<td class="c-row">' + fmt(r.row) + '</td>' +
+        '<td class="c-name">' + esc(r.raw) + '</td>' +
+        '<td class="c-name' + (changed ? ' diff' : '') + '">' + esc(r.name) + (r.dup ? '<small class="note">Duplikat dari baris ' + fmt(r.firstRow) + ' — tidak ditulis ulang</small>' : '') + '</td>' +
+        '<td class="c-status">' + (r.dup ? '<span class="badge badge-warning"><i data-lucide="copy"></i>DUPLIKAT</span> ' : '') + statusBadge(r.matched) + '</td>' +
+        '<td class="c-conv">' + (r.conv ? esc(r.conv) : '<span class="muted">—</span>') + '</td>' +
+        '</tr>';
+    }
+  });
+
+  const notMatchedTable = new TableCtl({
+    body: '#nmBody', info: '#nmInfo', pager: '#nmPager', search: '#nmSearch', size: '#nmSize', cols: 4,
+    emptyTitle: 'Semua item cocok dengan RCV', emptyText: 'Tidak ada item NOT MATCHED pada update ini.',
+    row: (r, no) => '<tr><td class="c-no">' + fmt(no) + '</td><td class="c-row">' + fmt(r.row) + '</td><td class="c-name">' + esc(r.name) + '</td><td>' + statusBadge(false) + '</td></tr>'
+  });
+
+  const historyTable = new TableCtl({
+    body: '#hiBody', info: '#hiInfo', pager: '#hiPager', search: '#hiSearch', size: '#hiSize', filterGroup: '#hiFilter', cols: 11,
+    emptyTitle: 'Belum ada riwayat', emptyText: 'Riwayat akan muncul setelah proses update pertama.',
+    filterFn: (r, f) => f === 'all' || (f === 'ok' && r.status === 'BERHASIL') || (f === 'fail' && r.status === 'GAGAL') || (f === 'restore' && r.status === 'PEMULIHAN SNAPSHOT'),
+    row: (r) => '<tr>' +
+      '<td class="num" style="white-space:nowrap">' + esc(r.timestamp) + '</td>' +
+      '<td>' + esc(r.user) + '</td>' +
+      '<td class="c-name" style="min-width:200px">' + esc(r.fileName) + '</td>' +
+      '<td class="num">' + fmt(r.totalUpload) + '</td>' +
+      '<td class="num">' + fmt(r.unique) + '</td>' +
+      '<td class="num" style="color:var(--success);font-weight:600">' + fmt(r.matched) + '</td>' +
+      '<td class="num" style="color:var(--danger);font-weight:600">' + fmt(r.notMatched) + '</td>' +
+      '<td class="num">' + fmt(r.duplicates) + '</td>' +
+      '<td class="num" style="white-space:nowrap">' + (r.durationSec == null || isNaN(r.durationSec) ? '—' : Number(r.durationSec).toLocaleString('id-ID') + ' dtk') + '</td>' +
+      '<td>' + logBadge(r.status) + '</td>' +
+      '<td style="min-width:240px;color:var(--muted)">' + esc(r.note) + '</td>' +
+      '</tr>'
+  });
+
+  function logBadge(status) {
+    if (status === 'BERHASIL') return '<span class="badge badge-success"><i data-lucide="circle-check"></i>BERHASIL</span>';
+    if (status === 'GAGAL') return '<span class="badge badge-danger"><i data-lucide="circle-x"></i>GAGAL</span>';
+    if (status === 'PEMULIHAN SNAPSHOT') return '<span class="badge badge-warning"><i data-lucide="archive-restore"></i>PEMULIHAN</span>';
+    return '<span class="badge badge-muted">' + esc(status || '-') + '</span>';
+  }
+
+  /* =====================================================================
+     5. NAVIGASI & LAYOUT
+     ===================================================================== */
+  const VIEWS = {
+    dashboard: { title: 'Dashboard', crumb: 'Dashboard', nav: 'dashboard' },
+    upload: { title: 'Upload & Update', crumb: 'Upload & Update', nav: 'upload' },
+    result: { title: 'Hasil Update', crumb: 'Upload & Update / Hasil', nav: 'upload' },
+    history: { title: 'Riwayat Update', crumb: 'Riwayat Update', nav: 'history' },
+    guide: { title: 'Panduan Penggunaan', crumb: 'Panduan', nav: 'guide' }
+  };
+
+  function go(view) {
+    if (!VIEWS[view]) view = 'dashboard';
+    if (view === 'result' && !App.result) view = 'upload';
+    App.view = view;
+    $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
+    $$('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.view === VIEWS[view].nav));
+    $('#pageTitle').textContent = VIEWS[view].title;
+    $('#crumb').textContent = VIEWS[view].crumb;
+    closeDrawer();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (view === 'history') loadHistory();
+    if (view === 'dashboard' && App.token && !App.busy.stats) loadStats(true);
+  }
+
+  function closeDrawer() {
+    document.body.classList.remove('drawer-open', 'sb-expanded', 'drawer-lock');
+    $('#backdrop').classList.remove('show');
+  }
+
+  function toggleMenu() {
+    const w = window.innerWidth;
+    if (w < 768) {
+      const open = !document.body.classList.contains('drawer-open');
+      document.body.classList.toggle('drawer-open', open);
+      document.body.classList.toggle('drawer-lock', open);
+      $('#backdrop').classList.toggle('show', open);
+    } else if (w < 1200) {
+      const open = !document.body.classList.contains('sb-expanded');
+      document.body.classList.toggle('sb-expanded', open);
+      $('#backdrop').classList.toggle('show', open);
+    } else {
+      document.body.classList.toggle('sb-collapsed');
+    }
+  }
+
+  function startClock() {
+    const fmtr = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' });
+    const tick = () => {
+      const d = new Date();
+      const t = [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
+      $('#clock').textContent = fmtr.format(d) + ' · ' + t;
+    };
+    tick();
+    setInterval(tick, 1000);
+  }
+
+  function bindUser(user) {
+    const u = user || { name: '-', role: '-' };
+    $$('[data-bind="userName"]').forEach((e) => { e.textContent = u.name || u.username; });
+    $$('[data-bind="userRole"]').forEach((e) => { e.textContent = u.role || 'user'; });
+    $$('[data-bind="initials"]').forEach((e) => { e.textContent = initials(u.name || u.username); });
+  }
+
+  /* =====================================================================
+     6. LOGIN / SESSION
+     ===================================================================== */
+  function showLogin(message, tone) {
+    $('#app').classList.add('locked');
+    $('#app').setAttribute('aria-hidden', 'true');
+    $('#loginLayer').classList.remove('hidden');
+    $('#loginAlert').innerHTML = message
+      ? '<div class="alert alert-' + (tone || 'warning') + '"><i data-lucide="' + (tone === 'danger' ? 'circle-x' : 'info') + '"></i><div>' + esc(message) + '</div></div>'
+      : '';
+    refreshIcons($('#loginAlert'));
+    setTimeout(() => ($('#lgUser').value ? $('#lgPass') : $('#lgUser')).focus(), 80);
+  }
+
+  function hideLogin() {
+    $('#loginLayer').classList.add('hidden');
+    $('#app').classList.remove('locked');
+    $('#app').removeAttribute('aria-hidden');
+    $('#lgPass').value = '';
+    $('#loginAlert').innerHTML = '';
+  }
+
+  function onSessionExpired(message) {
+    App.token = null;
+    Store.clear();
+    Processing.close();
+    Modal.closeAll();
+    Object.keys(App.busy).forEach((k) => { App.busy[k] = false; });
+    $$('.btn.loading').forEach((b) => setBtnLoading(b, false));
+    updateUploadButtons();
+    showLogin((message || 'Sesi login telah berakhir.') + (App.file ? ' File yang dipilih tetap tersimpan — silakan login kembali.' : ''), 'warning');
+  }
+
+  async function doLogin(e) {
+    e.preventDefault();
+    if (App.busy.login) return;
+    const u = $('#lgUser').value.trim();
+    const p = $('#lgPass').value;
+    if (!u || !p) {
+      $('#loginAlert').innerHTML = '<div class="alert alert-danger"><i data-lucide="circle-x"></i><div>Username dan password wajib diisi.</div></div>';
+      refreshIcons($('#loginAlert'));
+      (!u ? $('#lgUser') : $('#lgPass')).focus();
+      return;
+    }
+    App.busy.login = true;
+    const btn = $('#btnLogin');
+    setBtnLoading(btn, true);
+    $('#btnLoginText').textContent = 'Memverifikasi…';
+    $('#loginAlert').innerHTML = '';
+    try {
+      const res = await api('loginUser', u, p);
+      App.token = res.token;
+      Store.set(res.token);
+      enterApp(res.user, null);
+      toast('Login berhasil. Selamat datang, ' + (res.user.name || res.user.username) + '!', 'success');
+    } catch (err) {
+      $('#loginAlert').innerHTML = '<div class="alert alert-danger"><i data-lucide="circle-x"></i><div>' + esc(err.message || 'Login gagal.') + '</div></div>';
+      refreshIcons($('#loginAlert'));
+      $('#lgPass').value = '';
+      $('#lgPass').focus();
+    } finally {
+      App.busy.login = false;
+      setBtnLoading(btn, false);
+      $('#btnLoginText').textContent = 'Masuk';
+    }
+  }
+
+  function enterApp(user, stats, statsError) {
+    App.user = user;
+    bindUser(user);
+    hideLogin();
+    if (stats) renderStats(stats);
+    else if (statsError) { setConn('warn'); renderStatsError(statsError); }
+    else loadStats(true);
+    if (App.view === 'history') loadHistory();
+  }
+
+  async function doLogout() {
+    if (App.busy.update || App.busy.restore) { toast('Tunggu hingga proses selesai sebelum logout.', 'info'); return; }
+    const ok = await confirmModal({
+      tone: 'warning', icon: 'log-out', title: 'Logout dari aplikasi?',
+      html: '<p>Sesi Anda akan diakhiri. File dan data preview yang belum diproses akan dihapus dari halaman ini.</p>',
+      okLabel: 'Ya, Logout', okVariant: 'danger', okIcon: 'log-out'
+    });
+    if (!ok) return;
+    const token = App.token;
+    App.token = null;
+    Store.clear();
+    try { await api('logoutUser', token); } catch (e) { /* sesi tetap dihapus di sisi klien */ }
+    App.user = null;
+    clearFile(true);
+    App.result = null;
+    App.history = null;
+    closeDrawer();
+    go('dashboard');
+    showLogin('Anda telah logout. Sampai jumpa!', 'info');
+  }
+
+  /* =====================================================================
+     7. DASHBOARD
+     ===================================================================== */
+  async function loadStats(silent) {
+    if (!App.token || App.busy.stats) return;
+    App.busy.stats = true;
+    const btn = $('#btnRefreshStats');
+    setBtnLoading(btn, true);
+    try {
+      const s = await api('getDashboardStats', App.token);
+      renderStats(s);
+      if (!silent) toast('Data dashboard diperbarui.', 'success');
+    } catch (err) {
+      if (err.code !== 'SESSION_EXPIRED') {
+        if (err.code !== 'NETWORK') setConn('warn');
+        renderStatsError(err);
+        if (!silent) errorModal(err, 'Gagal memuat dashboard');
+      }
+    } finally {
+      App.busy.stats = false;
+      setBtnLoading(btn, false);
+    }
+  }
+
+  function renderStatsError(err) {
+    ['#stTotalDb', '#stUpload', '#stMatched', '#stNotMatched'].forEach((id) => { $(id).textContent = '—'; });
+    $('#lastUpdateBox').innerHTML = '<div class="alert alert-danger"><i data-lucide="triangle-alert"></i><div><b>Database tidak dapat dibaca</b>' + esc(err.message) + '</div></div>';
+    $('#recentList').innerHTML = '';
+    $('#dbInfo').innerHTML = '<span class="badge badge-danger"><i data-lucide="circle-x"></i>' + esc(err.code || 'ERROR') + '</span>';
+    refreshIcons($('#view-dashboard'));
+  }
+
+  function renderStats(s) {
+    App.stats = s;
+    setConn('ok');
+    const lu = s.lastUpdate;
+    $('#statsCheckedAt').textContent = s.checkedAt || '-';
+    $('#stTotalDb').textContent = fmt(s.totalDb);
+    $('#stTotalDbSub').textContent = fmt(s.dbWithConversion) + ' item memiliki UOM > Alt UOM';
+    if (lu) {
+      const uniq = lu.unique || ((lu.matched || 0) + (lu.notMatched || 0));
+      $('#stUpload').textContent = fmt(lu.totalUpload);
+      $('#stUploadSub').textContent = (lu.fileName || '-') + ' · ' + fmt(uniq) + ' unik';
+      $('#stUploadSub').title = lu.fileName || '';
+      $('#stMatched').textContent = fmt(lu.matched);
+      $('#stMatchedSub').textContent = fmtPct(pct(lu.matched || 0, uniq)) + ' dari item unik';
+      $('#stNotMatched').textContent = fmt(lu.notMatched);
+      $('#stNotMatchedSub').textContent = fmtPct(pct(lu.notMatched || 0, uniq)) + ' tidak ditemukan di RCV';
+      const p = pct(lu.matched || 0, uniq);
+      $('#donut').style.setProperty('--p', p);
+      $('#donutPct').textContent = fmtPct(p);
+      $('#lgMatched').textContent = fmt(lu.matched);
+      $('#lgNotMatched').textContent = fmt(lu.notMatched);
+      $('#lastStatusBadge').innerHTML = logBadge(lu.status);
+      $('#lastUpdateBox').innerHTML = '<dl class="kv">' +
+        '<dt>Waktu</dt><dd class="num">' + esc(lu.timestamp) + '</dd>' +
+        '<dt>User</dt><dd>' + esc(lu.user) + '</dd>' +
+        '<dt>Nama File</dt><dd>' + esc(lu.fileName) + '</dd>' +
+        '<dt>Item Unik Ditulis</dt><dd class="num">' + fmt(lu.unique) + '</dd>' +
+        '<dt>Duplikat Dilewati</dt><dd class="num">' + fmt(lu.duplicates) + '</dd>' +
+        '<dt>Durasi</dt><dd class="num">' + (lu.durationSec == null ? '—' : Number(lu.durationSec).toLocaleString('id-ID') + ' dtk') + '</dd>' +
+        '</dl>';
+    } else {
+      ['#stUpload', '#stMatched', '#stNotMatched'].forEach((id) => { $(id).textContent = '0'; });
+      $('#stUploadSub').textContent = 'Belum ada update';
+      $('#stMatchedSub').textContent = '-';
+      $('#stNotMatchedSub').textContent = '-';
+      $('#donut').style.setProperty('--p', 0);
+      $('#donutPct').textContent = '0%';
+      $('#lgMatched').textContent = '0';
+      $('#lgNotMatched').textContent = '0';
+      $('#lastStatusBadge').innerHTML = '';
+      $('#lastUpdateBox').innerHTML = '<div class="empty"><div class="e-icon"><i data-lucide="inbox"></i></div><b>Belum ada update</b>Lakukan upload pertama melalui menu Upload &amp; Update.</div>';
+    }
+    $('#lgConv').textContent = fmt(s.dbWithConversion);
+
+    const recent = s.recent || [];
+    $('#recentList').innerHTML = recent.length ? recent.map((r) => {
+      const ok = r.status === 'BERHASIL';
+      const fail = r.status === 'GAGAL';
+      const bg = ok ? 'var(--success-soft)' : fail ? 'var(--danger-soft)' : 'var(--warning-soft)';
+      const color = ok ? 'var(--success)' : fail ? 'var(--danger)' : '#B45309';
+      const icon = ok ? 'circle-check' : fail ? 'circle-x' : 'archive-restore';
+      return '<li><span class="a-icon" style="background:' + bg + ';color:' + color + '"><i data-lucide="' + icon + '"></i></span>' +
+        '<div class="a-body"><b title="' + esc(r.fileName) + '">' + esc(r.fileName || '-') + '</b><small>' + esc(r.timestamp) + ' · ' + esc(r.user) + '</small></div>' + logBadge(r.status) + '</li>';
+    }).join('') : '<li><div class="empty" style="width:100%;padding:16px"><b>Belum ada aktivitas</b></div></li>';
+
+    const sheetBadge = (ok, name) => '<span class="badge ' + (ok ? 'badge-success' : 'badge-danger') + '"><i data-lucide="' + (ok ? 'circle-check' : 'circle-x') + '"></i>' + esc(name) + '</span>';
+    $('#dbInfo').innerHTML =
+      '<span class="badge badge-info"><i data-lucide="file-spreadsheet"></i>' + esc(s.spreadsheetName) + '</span>' +
+      sheetBadge(s.sheets.db, 'DB ITEM SO') + sheetBadge(s.sheets.rcv, 'RCV') +
+      '<span class="badge ' + (s.sheets.log ? 'badge-success' : 'badge-muted') + '"><i data-lucide="history"></i>LOG UPDATE' + (s.sheets.log ? '' : ' (dibuat saat update pertama)') + '</span>' +
+      '<span class="badge badge-muted"><i data-lucide="archive-restore"></i>Snapshot: ' + (s.backup ? esc(s.backup.createdAtLabel) : 'belum ada') + '</span>' +
+      '<span class="badge badge-muted"><i data-lucide="activity"></i>' + fmt(s.totalUpdates) + ' update berhasil</span>';
+    refreshIcons($('#view-dashboard'));
+  }
+
+  /* =====================================================================
+     8. UPLOAD & PARSING EXCEL (SheetJS)
+     ===================================================================== */
+  function readArrayBuffer(file) {
+    if (file.arrayBuffer) return file.arrayBuffer();
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(fr.result);
+      fr.onerror = () => reject(new Error('File tidak dapat dibaca oleh browser.'));
+      fr.readAsArrayBuffer(file);
+    });
+  }
+
+  async function parseExcelFile(file) {
+    const L = App.limits;
+    if (!file) throw new Error('Tidak ada file yang dipilih.');
+    if (!/\.xlsx$/i.test(file.name)) throw new Error('Format file "' + file.name + '" tidak didukung. Hanya file .xlsx yang diterima.');
+    if (file.size === 0) throw new Error('File kosong (0 byte).');
+    if (file.size > L.maxFileBytes) throw new Error('Ukuran file ' + fmtBytes(file.size) + ' melebihi batas ' + fmtBytes(L.maxFileBytes) + '.');
+    if (typeof XLSX === 'undefined') throw new Error('Library pembaca Excel (SheetJS) gagal dimuat. Periksa koneksi internet lalu muat ulang halaman.');
+
+    const u8 = new Uint8Array(await readArrayBuffer(file));
+    if (u8.length < 4 || u8[0] !== 0x50 || u8[1] !== 0x4B) {
+      throw new Error('File bukan XLSX yang valid (kemungkinan file .xls/.csv yang diganti ekstensinya atau file rusak).');
+    }
+    let wb;
+    try {
+      wb = XLSX.read(u8, { type: 'array', cellFormula: false, cellHTML: false, cellStyles: false, cellDates: false, bookVBA: false });
+    } catch (e) {
+      throw new Error('File XLSX tidak dapat dibaca: ' + (e.message || e) + '. Kemungkinan file terproteksi password atau rusak.');
+    }
+    if (!wb.SheetNames || !wb.SheetNames.length) throw new Error('Workbook tidak memiliki sheet.');
+
+    const hr = L.excelHeaderRow - 1;   // index 0-based baris header
+    const sr = L.excelStartRow - 1;    // index 0-based baris data pertama
+    const cellText = (ws, r, c) => {
+      const cell = ws[XLSX.utils.encode_cell({ r, c })];
+      if (!cell || cell.v === undefined || cell.v === null) return '';
+      if (cell.t === 's') return String(cell.v);
+      return cell.w !== undefined ? String(cell.w) : String(cell.v);
+    };
+
+    // Pilih sheet yang header A2 = "Nama Item"; jika tidak ada, pakai sheet pertama.
+    let sheetName = wb.SheetNames.find((n) => wb.Sheets[n] && wb.Sheets[n]['!ref'] && headerKey(cellText(wb.Sheets[n], hr, 0)) === headerKey(L.excelHeaders[0]));
+    const headerFound = !!sheetName;
+    if (!sheetName) sheetName = wb.SheetNames[0];
+    const ws = wb.Sheets[sheetName];
+    if (!ws || !ws['!ref']) throw new Error('Sheet "' + sheetName + '" kosong — tidak ada data yang dapat dibaca.');
+
+    if (!headerFound) {
+      const a1 = cellText(ws, 0, 0);
+      if (headerKey(a1) === headerKey(L.excelHeaders[0])) {
+        throw new Error('Header "Nama Item" ditemukan di baris 1. Template mewajibkan baris 1 berisi judul dan baris 2 berisi header (Nama Item, Jumlah, UOM, Alt UOM).');
+      }
+      throw new Error('Header file tidak sesuai template: sel A' + L.excelHeaderRow + ' harus "' + L.excelHeaders[0] + '", ditemukan "' + (cellText(ws, hr, 0) || '(kosong)') + '". Gunakan file Stock Opname Template.');
+    }
+
+    const header = [0, 1, 2, 3].map((c) => cellText(ws, hr, c));
+    const warnings = [];
+    for (let c = 1; c < 4; c++) {
+      if (headerKey(header[c]) !== headerKey(L.excelHeaders[c])) warnings.push('Header kolom ' + 'ABCD'[c] + L.excelHeaderRow + ' tertulis "' + (header[c] || '(kosong)') + '" (template: "' + L.excelHeaders[c] + '"). Kolom ini tidak digunakan.');
+    }
+
+    const range = XLSX.utils.decode_range(ws['!ref']);
+    const rows = [];
+    for (let r = sr; r <= range.e.r; r++) rows.push(cellText(ws, r, 0));
+    while (rows.length && !rows[rows.length - 1].trim()) rows.pop();   // buang baris kosong di akhir
+
+    const nonBlank = rows.filter((v) => v.trim() !== '').length;
+    if (!nonBlank) throw new Error('Tidak ada Nama Item pada kolom A mulai baris ' + L.excelStartRow + '. File kosong atau format tidak sesuai.');
+    if (rows.length > L.maxRows) throw new Error('Jumlah baris (' + fmt(rows.length) + ') melebihi batas maksimum ' + fmt(L.maxRows) + ' baris per upload.');
+
+    const seen = new Set();
+    let dup = 0;
+    rows.forEach((v) => {
+      const n = normalizeItemName(v);
+      if (!n) return;
+      const k = n.replace(/\s+/g, ' ').toUpperCase();
+      if (seen.has(k)) dup++; else seen.add(k);
+    });
+
+    return {
+      fileName: file.name, fileSize: file.size, lastModified: file.lastModified,
+      sheetName, sheetCount: wb.SheetNames.length, header, rows, nonBlank,
+      blank: rows.length - nonBlank, uniqueGuess: seen.size, dupGuess: dup, warnings
+    };
+  }
+
+  async function handleFile(file) {
+    if (!file || App.busy.read || App.busy.preview || App.busy.update) return;
+    App.busy.read = true;
+    const dz = $('#dropzone');
+    dz.classList.add('reading');
+    $('#dzTitle').textContent = 'Membaca file…';
+    $('#dzText').textContent = file.name;
+    await new Promise((r) => setTimeout(r, 30)); // beri kesempatan UI menggambar status
+    let parsed;
+    try {
+      parsed = await parseExcelFile(file);
+    } catch (err) {
+      errorModal({ code: 'INVALID_FILE', message: err.message || String(err) }, 'File tidak dapat digunakan');
+      return;
+    } finally {
+      App.busy.read = false;
+      dz.classList.remove('reading');
+      $('#dzTitle').textContent = 'Tarik & lepas file Excel di sini';
+      $('#dzText').textContent = 'atau klik tombol di bawah untuk memilih file dari perangkat Anda';
+      $('#fileInput').value = '';
+    }
+
+    const replacing = !!App.file;
+    const ok = await confirmModal({
+      tone: 'primary', icon: 'file-spreadsheet', title: 'Gunakan file ini?', size: 'lg',
+      subtitle: 'File berhasil dibaca di browser. Belum ada data yang dikirim ke database.',
+      html: '<dl class="kv">' +
+        '<dt>Nama File</dt><dd>' + esc(parsed.fileName) + '</dd>' +
+        '<dt>Ukuran</dt><dd>' + fmtBytes(parsed.fileSize) + '</dd>' +
+        '<dt>Sheet</dt><dd>' + esc(parsed.sheetName) + (parsed.sheetCount > 1 ? ' <span class="muted">(dari ' + parsed.sheetCount + ' sheet)</span>' : '') + '</dd>' +
+        '<dt>Nama Item terdeteksi</dt><dd class="num">' + fmt(parsed.nonBlank) + ' baris</dd>' +
+        '<dt>Perkiraan item unik</dt><dd class="num">' + fmt(parsed.uniqueGuess) + '</dd>' +
+        '<dt>Duplikat / baris kosong</dt><dd class="num">' + fmt(parsed.dupGuess) + ' / ' + fmt(parsed.blank) + '</dd>' +
+        '</dl>' +
+        (parsed.warnings.length ? '<div class="alert alert-warning" style="margin-top:12px"><i data-lucide="triangle-alert"></i><div><b>Catatan header</b><ul>' + parsed.warnings.map((w) => '<li>' + esc(w) + '</li>').join('') + '</ul></div></div>' : '') +
+        (replacing ? '<div class="alert alert-info" style="margin-top:12px"><i data-lucide="info"></i><div>File sebelumnya (' + esc(App.file.fileName) + ') dan hasil preview-nya akan diganti.</div></div>' : ''),
+      okLabel: 'Gunakan File Ini', okIcon: 'check'
+    });
+    if (!ok) return;
+
+    App.file = parsed;
+    App.preview = null;
+    renderFile();
+    updateUploadButtons();
+    toast(fmt(parsed.nonBlank) + ' Nama Item siap di-preview.', 'success');
+  }
+
+  function renderFile() {
+    const f = App.file;
+    $('#dropzone').classList.toggle('hidden', !!f);
+    $('#fileBox').classList.toggle('hidden', !f);
+    $('#previewCard').classList.toggle('hidden', !App.preview);
+    $('#navBadge').classList.toggle('hidden', !f);
+    if (!f) { setStep(1); return; }
+    $('#fName').textContent = f.fileName;
+    $('#fSize').textContent = fmtBytes(f.fileSize);
+    $('#fSheet').textContent = f.sheetName;
+    $('#fRows').textContent = fmt(f.nonBlank);
+    const st = $('#fStatus');
+    if (App.preview) { st.className = 'badge badge-success'; st.innerHTML = '<i data-lucide="circle-check"></i>Preview siap'; }
+    else { st.className = 'badge badge-warning'; st.innerHTML = '<i data-lucide="clock"></i>Belum di-preview'; }
+    $('#fileWarnings').innerHTML = f.warnings.length
+      ? '<div class="alert alert-warning" style="margin-top:12px"><i data-lucide="triangle-alert"></i><div><b>Catatan header</b><ul>' + f.warnings.map((w) => '<li>' + esc(w) + '</li>').join('') + '</ul></div></div>'
+      : '';
+    setStep(App.preview ? 3 : 2);
+    refreshIcons($('#fileBox'));
+  }
+
+  function setStep(n) {
+    $$('#stepper .step').forEach((s) => {
+      const i = Number(s.dataset.step);
+      s.classList.toggle('active', i === n);
+      s.classList.toggle('done', i < n);
+      $('.step-n', s).innerHTML = i < n ? '<i data-lucide="check" style="width:14px;height:14px"></i>' : String(i);
+    });
+    refreshIcons($('#stepper'));
+  }
+
+  function updateUploadButtons() {
+    const busy = App.busy.preview || App.busy.update;
+    const canProcess = !!(App.file && App.preview && !busy);
+    $('#btnProcess').dataset.lockDisabled = canProcess ? '0' : '1';
+    if (!$('#btnProcess').classList.contains('loading')) $('#btnProcess').disabled = !canProcess;
+    $('#btnPreview').dataset.lockDisabled = (App.file && !busy) ? '0' : '1';
+    if (!$('#btnPreview').classList.contains('loading')) $('#btnPreview').disabled = !(App.file && !busy);
+    $('#btnClearFile').disabled = !!busy;
+  }
+
+  function clearFile(silent) {
+    if (App.busy.update || App.busy.preview) return;
+    resetUpload();
+    if (!silent) toast('File dihapus dari antrean upload.', 'info');
+  }
+
+  function resetUpload() {
+    App.file = null;
+    App.preview = null;
+    previewTable.reset();
+    previewTable.setData([]);
+    renderFile();
+    updateUploadButtons();
+  }
+
+  function buildPayload() {
+    const f = App.file;
+    return { fileName: f.fileName, fileSize: f.fileSize, sheetName: f.sheetName, header: f.header, rows: f.rows };
+  }
+
+  /* =====================================================================
+     9. PREVIEW
+     ===================================================================== */
+  async function runPreview() {
+    if (!App.file || App.busy.preview || App.busy.update) return;
+    App.busy.preview = true;
+    setBtnLoading($('#btnPreview'), true);
+    updateUploadButtons();
+    Processing.open('Menyiapkan Preview', 'Data dicek terhadap sheet RCV. Database belum diubah.', [
+      'Mengirim ' + fmt(App.file.nonBlank) + ' Nama Item ke server',
+      'Normalisasi, deduplikasi & pencocokan RCV'
+    ]);
+    Processing.setState(0, 'active');
+    try {
+      const pending = api('previewUpdate', App.token, buildPayload());
+      setTimeout(() => { if (App.busy.preview) { Processing.setState(0, 'done'); Processing.waitingFrom(1); } }, 350);
+      const res = await pending;
+      Processing.complete(null, 0);
+      App.preview = res;
+      renderPreview();
+      await Processing.close(350);
+      renderFile();
+      $('#previewCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (err) {
+      Processing.fail('Preview gagal');
+      await Processing.close(250);
+      errorModal(err, 'Preview gagal');
+    } finally {
+      App.busy.preview = false;
+      setBtnLoading($('#btnPreview'), false);
+      updateUploadButtons();
+    }
+  }
+
+  function renderPreview() {
+    const p = App.preview;
+    const s = p.stats;
+    const uniques = p.uniques;
+    const rows = p.rows.map((r) => {
+      const u = uniques[r[2]];
+      const raw = String(r[1]);
+      return { row: r[0], raw, name: u[0], matched: u[1] === 1, conv: u[2], firstRow: u[3], dup: r[3] === 1, _s: (r[0] + ' ' + raw + ' ' + u[0]).toLowerCase() };
+    });
+    const counts = { all: rows.length, matched: 0, notmatched: 0, dup: 0 };
+    rows.forEach((r) => { if (r.dup) counts.dup++; else if (r.matched) counts.matched++; else counts.notmatched++; });
+    $$('#pvFilter [data-cnt]').forEach((el) => { el.textContent = fmt(counts[el.dataset.cnt]); });
+
+    $('#previewSubtitle').textContent = fmt(s.uniqueCount) + ' item unik akan menggantikan ' + fmt(s.currentDbCount) + ' item di DB ITEM SO';
+    $('#previewFileBadge').textContent = p.fileName;
+    const chip = (cls, label, val) => '<div class="sc ' + cls + '"><small>' + label + '</small><b>' + fmt(val) + '</b></div>';
+    $('#previewChips').innerHTML =
+      chip('', 'Total Baris Data', s.totalNames) +
+      chip('blue', 'Item Unik (ditulis)', s.uniqueCount) +
+      chip('green', 'Matched RCV', s.matched) +
+      chip('red', 'Not Matched', s.notMatched) +
+      chip('amber', 'Baris Duplikat', s.duplicateRows) +
+      chip('', 'Baris Kosong Dilewati', s.blankRows);
+    $('#previewAlerts').innerHTML =
+      '<div class="alert alert-info"><i data-lucide="info"></i><div><b>' + fmt(s.uniqueCount) + ' data item akan di-update</b>' +
+      'Kolom A DB ITEM SO mulai baris 3 akan diganti dengan daftar ini (sebelumnya ' + fmt(s.currentDbCount) + ' item), kolom B diisi dari ' + fmt(s.rcvItemCount) + ' item RCV. Database belum berubah sampai Anda menekan <b>Proses Update</b>.</div></div>' +
+      (p.warnings.length ? '<div class="alert alert-warning"><i data-lucide="triangle-alert"></i><div><b>Perhatian</b><ul>' + p.warnings.map((w) => '<li>' + esc(w) + '</li>').join('') + '</ul></div></div>' : '');
+
+    previewTable.reset();
+    previewTable.setData(rows);
+    $('#previewCard').classList.remove('hidden');
+    refreshIcons($('#previewCard'));
+  }
+
+  /* =====================================================================
+     10. EXECUTE UPDATE
+     ===================================================================== */
+  async function runUpdate() {
+    if (!App.file || !App.preview || App.busy.update || App.busy.preview) return;
+    const s = App.preview.stats;
+    const ok = await confirmModal({
+      tone: 'warning', icon: 'database', title: 'Konfirmasi Update Database', size: 'lg',
+      html: '<p>Anda akan memperbarui database Stock Opname dengan <b>' + fmt(s.uniqueCount) + ' data item</b>. Pastikan file yang diunggah sudah benar. Proses ini akan mengganti daftar Nama Item dan memperbarui informasi UOM &gt; Alt UOM.</p>' +
+        '<dl class="kv">' +
+          '<dt>File</dt><dd>' + esc(App.file.fileName) + '</dd>' +
+          '<dt>Item di DB saat ini</dt><dd class="num">' + fmt(s.currentDbCount) + '</dd>' +
+          '<dt>Item baru (unik)</dt><dd class="num">' + fmt(s.uniqueCount) + '</dd>' +
+          '<dt>Matched / Not Matched</dt><dd class="num"><span style="color:var(--success)">' + fmt(s.matched) + '</span> / <span style="color:var(--danger)">' + fmt(s.notMatched) + '</span></dd>' +
+          '<dt>Duplikat dilewati</dt><dd class="num">' + fmt(s.duplicateRows) + '</dd>' +
+        '</dl>' +
+        '<div class="alert alert-info" style="margin-top:12px"><i data-lucide="shield-check"></i><div>Snapshot kolom A:B dibuat otomatis sebelum penulisan. Jika terjadi kegagalan, database dikembalikan ke kondisi semula.</div></div>',
+      okLabel: 'Ya, Proses Update', okVariant: 'success', okIcon: 'play'
+    });
+    if (!ok || App.busy.update) return;
+
+    App.busy.update = true;
+    setBtnLoading($('#btnProcess'), true);
+    updateUploadButtons();
+    const steps = [
+      'Validasi sesi & data',
+      'Mengirim ' + fmt(App.file.nonBlank) + ' Nama Item ke server',
+      'Validasi sheet & memuat data RCV',
+      'Normalisasi, deduplikasi & pencocokan RCV',
+      'Backup snapshot kolom A:B',
+      'Menulis kolom A & B (batch)',
+      'Verifikasi hasil penulisan',
+      'Mencatat LOG UPDATE'
+    ];
+    Processing.open('Memproses Update Database', 'Jangan menutup atau memuat ulang halaman sampai proses selesai.', steps);
+    Processing.setState(0, 'done');
+    Processing.setState(1, 'active');
+    try {
+      const payload = buildPayload();
+      payload.fingerprint = App.preview.fingerprint;
+      const pending = api('executeDatabaseUpdate', App.token, payload);
+      setTimeout(() => { if (App.busy.update) { Processing.setState(1, 'done'); Processing.waitingFrom(2, 'Server sedang memproses & menulis database…'); } }, 500);
+      const res = await pending;
+      Processing.complete(res.steps, 2);
+      res.preview = App.preview;   // disimpan agar laporan Excel memuat detail lengkap
+      App.result = res;
+      await Processing.close(700);
+      renderResult();
+      setStep(4);
+      await Modal.open({
+        tone: 'success', icon: 'circle-check', title: 'Update Berhasil',
+        subtitle: 'Database DB ITEM SO telah diperbarui dan diverifikasi.',
+        html: '<dl class="kv">' +
+          '<dt>Item diperbarui</dt><dd class="num">' + fmt(res.stats.updated) + '</dd>' +
+          '<dt>Matched</dt><dd class="num" style="color:var(--success)">' + fmt(res.stats.matched) + '</dd>' +
+          '<dt>Not Matched</dt><dd class="num" style="color:var(--danger)">' + fmt(res.stats.notMatched) + '</dd>' +
+          '<dt>Durasi</dt><dd class="num">' + fmtSec(res.durationMs) + '</dd>' +
+          '</dl>',
+        actions: [{ label: 'Lihat Hasil', value: true, variant: 'success', icon: 'arrow-right' }]
+      });
+      resetUpload();
+      go('result');
+      loadStats(true);
+    } catch (err) {
+      Processing.fail(err.code === 'NETWORK' ? 'Koneksi terputus' : 'Update gagal');
+      await Processing.close(400);
+      if (err.code === 'NETWORK') {
+        err.message += ' Status penulisan tidak dapat dipastikan — periksa menu Riwayat Update sebelum mengulang.';
+      }
+      errorModal(err, 'Update Database Gagal');
+      loadStats(true);
+    } finally {
+      App.busy.update = false;
+      setBtnLoading($('#btnProcess'), false);
+      updateUploadButtons();
+    }
+  }
+
+  /* =====================================================================
+     11. RESULT
+     ===================================================================== */
+  function renderResult() {
+    const r = App.result;
+    if (!r) return;
+    const s = r.stats;
+    $('#resSubtitle').textContent = r.fileName + ' · ' + r.updatedAt + ' · oleh ' + r.user;
+    const tile = (tone, icon, label, value, sub) =>
+      '<div class="stat tone-' + tone + '"><div class="stat-top"><span class="stat-label">' + label + '</span><div class="stat-icon"><i data-lucide="' + icon + '"></i></div></div>' +
+      '<div class="stat-value">' + value + '</div><div class="stat-sub">' + sub + '</div></div>';
+    $('#resStats').innerHTML =
+      tile('navy', 'rows-3', 'Total Item Diproses', fmt(s.totalProcessed), fmt(s.duplicateRows) + ' duplikat · ' + fmt(s.blankRows) + ' baris kosong') +
+      tile('green', 'circle-check', 'Total Item Berhasil Match', fmt(s.matched), fmtPct(pct(s.matched, s.uniqueCount)) + ' dari item unik') +
+      tile('red', 'triangle-alert', 'Total Item Tidak Match', fmt(s.notMatched), fmtPct(pct(s.notMatched, s.uniqueCount)) + ' dari item unik') +
+      tile('blue', 'database', 'Total Item Diperbarui', fmt(s.updated), 'Sebelumnya ' + fmt(s.previousCount) + ' item') +
+      tile('cyan', 'timer', 'Durasi Proses', fmtSec(r.durationMs), 'Termasuk backup & verifikasi') +
+      tile('amber', 'calendar-check', 'Waktu Update', '<span style="font-size:20px">' + esc(r.updatedAt) + '</span>', 'Tercatat di LOG UPDATE');
+    $('#resNmBadge').textContent = fmt(r.notMatched.length) + ' item';
+    notMatchedTable.reset();
+    notMatchedTable.setData(r.notMatched.map((x) => ({ row: x[0], name: x[1], _s: (x[0] + ' ' + x[1]).toLowerCase() })));
+    refreshIcons($('#view-result'));
+  }
+
+  function autoCols(rows) {
+    const widths = [];
+    rows.slice(0, 2000).forEach((r) => r.forEach((v, i) => { widths[i] = Math.min(Math.max(widths[i] || 8, String(v == null ? '' : v).length + 2), 70); }));
+    return widths.map((w) => ({ wch: w }));
+  }
+  function addSheet(wb, name, rows) {
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols'] = autoCols(rows);
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  }
+
+  function downloadResultReport() {
+    const r = App.result;
+    if (!r || typeof XLSX === 'undefined') { errorModal({ code: 'NO_DATA', message: 'Data laporan atau library Excel tidak tersedia.' }); return; }
+    try {
+      const s = r.stats;
+      const wb = XLSX.utils.book_new();
+      addSheet(wb, 'Ringkasan', [
+        ['LAPORAN UPDATE DATABASE STOCK OPNAME'], [],
+        ['Nama File', r.fileName], ['Waktu Update', r.updatedAt], ['User', r.user],
+        ['Total Baris Data (Nama Item)', s.totalProcessed], ['Baris Kosong Dilewati', s.blankRows], ['Baris Duplikat Dilewati', s.duplicateRows],
+        ['Total Item Diperbarui (unik)', s.updated], ['Item Sebelum Update', s.previousCount],
+        ['Total Item Matched', s.matched], ['Total Item Not Matched', s.notMatched], ['Matched tanpa konversi', s.matchedNoConversion],
+        ['Durasi Proses (detik)', Math.round(r.durationMs / 10) / 100], [],
+        ['Tahapan', 'Durasi (ms)']
+      ].concat(r.steps.map((x) => [x.name, x.ms])));
+      const nm = [['No', 'Baris Excel', 'Nama Item']].concat(r.notMatched.map((x, i) => [i + 1, x[0], x[1]]));
+      addSheet(wb, 'Not Matched', nm);
+      if (r.preview) {
+        const p = r.preview;
+        addSheet(wb, 'Hasil DB ITEM SO', [['No', 'Nama Item', 'UOM > Alt UOM', 'Status RCV', 'Baris Excel Pertama', 'Jumlah Kemunculan']]
+          .concat(p.uniques.map((u, i) => [i + 1, u[0], u[2], u[1] ? 'MATCHED' : 'NOT MATCHED', u[3], u[4]])));
+        addSheet(wb, 'Detail Excel', [['No', 'Baris Excel', 'Nama Item Excel', 'Nama Item Normalisasi', 'Status RCV', 'Keterangan']]
+          .concat(p.rows.map((x, i) => {
+            const u = p.uniques[x[2]];
+            return [i + 1, x[0], x[1], u[0], u[1] ? 'MATCHED' : 'NOT MATCHED', x[3] ? 'Duplikat dari baris ' + u[3] + ' (tidak ditulis ulang)' : ''];
+          })));
+      }
+      XLSX.writeFile(wb, 'Laporan_Update_StockOpname_' + stamp() + '.xlsx', { compression: true });
+      toast('Laporan Excel diunduh.', 'success');
+    } catch (e) {
+      errorModal({ code: 'EXPORT_FAILED', message: 'Gagal membuat laporan Excel: ' + (e.message || e) });
+    }
+  }
+
+  async function downloadDbReport(btn) {
+    if (App.busy.report) return;
+    if (typeof XLSX === 'undefined') { errorModal({ code: 'NO_XLSX', message: 'Library Excel (SheetJS) belum dimuat.' }); return; }
+    App.busy.report = true;
+    setBtnLoading(btn, true);
+    try {
+      const d = await api('exportUpdateReport', App.token);
+      const wb = XLSX.utils.book_new();
+      const lu = d.lastUpdate;
+      addSheet(wb, 'Ringkasan', [
+        ['LAPORAN DATABASE ITEM STOCK OPNAME'], [],
+        ['Spreadsheet', d.spreadsheetName], ['Dibuat', d.generatedAt], ['Oleh', d.generatedBy], [],
+        ['Total Item DB ITEM SO', d.totals.items], ['Matched RCV (saat ini)', d.totals.matched], ['Not Matched RCV (saat ini)', d.totals.notMatched], [],
+        ['Update Terakhir', lu ? lu.timestamp : '-'], ['File', lu ? lu.fileName : '-'], ['User', lu ? lu.user : '-']
+      ]);
+      addSheet(wb, 'DB ITEM SO', [['No', 'Nama Item', 'UOM > Alt UOM', 'Status RCV']].concat(d.rows.map((r, i) => [i + 1, r[0], r[1], r[2]])));
+      addSheet(wb, 'Not Matched', [['No', 'Nama Item']].concat(d.rows.filter((r) => r[2] !== 'MATCHED').map((r, i) => [i + 1, r[0]])));
+      XLSX.writeFile(wb, 'Laporan_DB_ITEM_SO_' + stamp() + '.xlsx', { compression: true });
+      toast('Laporan database diunduh.', 'success');
+    } catch (err) {
+      errorModal(err, 'Gagal membuat laporan');
+    } finally {
+      App.busy.report = false;
+      setBtnLoading(btn, false);
+    }
+  }
+
+  /* =====================================================================
+     12. HISTORY & RESTORE
+     ===================================================================== */
+  async function loadHistory() {
+    if (!App.token || App.busy.history) return;
+    App.busy.history = true;
+    const btn = $('#btnHistRefresh');
+    setBtnLoading(btn, true);
+    if (!App.history) $('#hiBody').innerHTML = '<tr><td colspan="11"><div class="empty"><span class="spinner" style="margin:0 auto 10px;display:block;color:var(--secondary)"></span>Memuat riwayat…</div></td></tr>';
+    try {
+      const d = await api('getUpdateHistory', App.token, 500);
+      App.history = d;
+      $('#histTotal').textContent = fmt(d.total);
+      historyTable.setData(d.items.map((x) => Object.assign({ _s: (x.timestamp + ' ' + x.user + ' ' + x.fileName + ' ' + x.status + ' ' + x.note).toLowerCase() }, x)));
+      renderSnapshot(d.backup);
+    } catch (err) {
+      if (err.code !== 'SESSION_EXPIRED') {
+        $('#hiBody').innerHTML = '<tr><td colspan="11"><div class="alert alert-danger"><i data-lucide="circle-x"></i><div><b>Gagal memuat riwayat</b>' + esc(err.message) + '</div></div></td></tr>';
+        refreshIcons($('#hiBody'));
+      }
+    } finally {
+      App.busy.history = false;
+      setBtnLoading(btn, false);
+    }
+  }
+
+  function renderSnapshot(b) {
+    const btn = $('#btnRestore');
+    btn.dataset.lockDisabled = b ? '0' : '1';
+    btn.disabled = !b || !!App.busy.restore;
+    $('#snapshotInfo').innerHTML = b
+      ? '<span class="badge badge-info"><i data-lucide="calendar-clock"></i>' + esc(b.createdAtLabel) + '</span>' +
+        '<span class="badge badge-muted"><i data-lucide="rows-3"></i>' + fmt(b.rows) + ' baris</span>' +
+        '<span class="badge badge-muted"><i data-lucide="user"></i>' + esc(b.user || '-') + '</span>' +
+        '<span class="badge badge-muted"><i data-lucide="file-spreadsheet"></i>Sebelum upload: ' + esc(b.fileName || '-') + '</span>'
+      : '<span class="badge badge-muted"><i data-lucide="info"></i>Belum ada snapshot. Snapshot dibuat otomatis saat update pertama.</span>';
+    refreshIcons($('#snapshotInfo'));
+  }
+
+  async function runRestore() {
+    const b = App.history && App.history.backup;
+    if (!b || App.busy.restore || App.busy.update) return;
+    const ok = await confirmModal({
+      tone: 'danger', icon: 'archive-restore', title: 'Pulihkan Snapshot?', size: 'lg',
+      html: '<p>Kolom A &amp; B DB ITEM SO akan dikembalikan ke kondisi snapshot berikut. Data hasil update setelah snapshot akan <b>diganti</b>.</p>' +
+        '<dl class="kv"><dt>Waktu snapshot</dt><dd>' + esc(b.createdAtLabel) + '</dd><dt>Jumlah baris</dt><dd class="num">' + fmt(b.rows) + '</dd><dt>Dibuat sebelum upload</dt><dd>' + esc(b.fileName || '-') + '</dd></dl>',
+      okLabel: 'Ya, Pulihkan', okVariant: 'danger', okIcon: 'archive-restore'
+    });
+    if (!ok) return;
+    App.busy.restore = true;
+    setBtnLoading($('#btnRestore'), true);
+    Processing.open('Memulihkan Snapshot', 'Mengembalikan kolom A & B DB ITEM SO.', ['Mengirim permintaan', 'Snapshot data saat ini (memori)', 'Menulis kolom A & B (batch)', 'Verifikasi hasil penulisan']);
+    Processing.setState(0, 'active');
+    try {
+      const pending = api('rollbackLastUpdate', App.token);
+      setTimeout(() => { if (App.busy.restore) { Processing.setState(0, 'done'); Processing.waitingFrom(1); } }, 400);
+      const res = await pending;
+      Processing.complete(null, 0);
+      await Processing.close(500);
+      await Modal.open({ tone: 'success', icon: 'circle-check', title: 'Pemulihan Berhasil', html: '<p>' + fmt(res.restoredRows) + ' baris telah dipulihkan dari snapshot ' + esc(res.snapshot.createdAtLabel) + '.</p>' });
+      loadHistory();
+      loadStats(true);
+    } catch (err) {
+      Processing.fail('Pemulihan gagal');
+      await Processing.close(300);
+      errorModal(err, 'Pemulihan Gagal');
+    } finally {
+      App.busy.restore = false;
+      setBtnLoading($('#btnRestore'), false);
+      renderSnapshot(App.history && App.history.backup);
+    }
+  }
+
+  /* =====================================================================
+     13. EVENT BINDING & INIT
+     ===================================================================== */
+  function bindEvents() {
+    $('#loginForm').addEventListener('submit', doLogin);
+    $('#btnTogglePass').addEventListener('click', () => {
+      const inp = $('#lgPass');
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      $('#btnTogglePass').setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password');
+      $('#btnTogglePass').innerHTML = '<i data-lucide="' + (show ? 'eye-off' : 'eye') + '"></i>';
+      refreshIcons($('#btnTogglePass'));
+      inp.focus();
+    });
+
+    $$('.nav-item').forEach((n) => n.addEventListener('click', () => go(n.dataset.view)));
+    document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go); });
+    $('#btnMenu').addEventListener('click', toggleMenu);
+    $('#backdrop').addEventListener('click', closeDrawer);
+    window.addEventListener('resize', debounce(() => { if (window.innerWidth >= 768) document.body.classList.remove('drawer-open', 'drawer-lock'); if (window.innerWidth >= 1200 || window.innerWidth < 768) document.body.classList.remove('sb-expanded'); if (!document.body.classList.contains('drawer-open') && !document.body.classList.contains('sb-expanded')) $('#backdrop').classList.remove('show'); }, 150));
+    $('#btnLogout').addEventListener('click', doLogout);
+
+    $('#btnRefreshStats').addEventListener('click', () => loadStats(false));
+    $('#btnDbReport').addEventListener('click', (e) => downloadDbReport(e.currentTarget));
+    $('#btnHistReport').addEventListener('click', (e) => downloadDbReport(e.currentTarget));
+    $('#btnHistRefresh').addEventListener('click', loadHistory);
+    $('#btnRestore').addEventListener('click', runRestore);
+
+    const dz = $('#dropzone');
+    const input = $('#fileInput');
+    $('#btnBrowse').addEventListener('click', (e) => { e.stopPropagation(); input.click(); });
+    dz.addEventListener('click', () => input.click());
+    dz.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+    input.addEventListener('change', () => { if (input.files && input.files[0]) handleFile(input.files[0]); });
+    ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); e.stopPropagation(); dz.classList.add('drag'); }));
+    ['dragleave', 'dragend'].forEach((ev) => dz.addEventListener(ev, (e) => { if (!dz.contains(e.relatedTarget)) dz.classList.remove('drag'); }));
+    dz.addEventListener('drop', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dz.classList.remove('drag');
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (!files || !files.length) return;
+      if (files.length > 1) toast('Hanya satu file yang diproses: ' + files[0].name, 'info');
+      handleFile(files[0]);
+    });
+    // Cegah browser membuka file bila dijatuhkan di luar dropzone.
+    ['dragover', 'drop'].forEach((ev) => window.addEventListener(ev, (e) => { if (!dz.contains(e.target)) e.preventDefault(); }));
+
+    $('#btnClearFile').addEventListener('click', async () => {
+      if (App.preview) {
+        const ok = await confirmModal({ tone: 'warning', icon: 'trash-2', title: 'Hapus file?', html: '<p>File dan hasil preview akan dihapus dari halaman ini. Database tidak terpengaruh.</p>', okLabel: 'Ya, Hapus', okVariant: 'danger', okIcon: 'trash-2' });
+        if (!ok) return;
+      }
+      clearFile(false);
+    });
+    $('#btnPreview').addEventListener('click', runPreview);
+    $('#btnProcess').addEventListener('click', runUpdate);
+    $('#btnResultReport').addEventListener('click', downloadResultReport);
+
+    window.addEventListener('beforeunload', (e) => {
+      if (App.busy.update || App.busy.restore) { e.preventDefault(); e.returnValue = ''; }
+    });
+    window.addEventListener('offline', () => setConn('down', 'Offline'));
+    window.addEventListener('online', pingConnection);
+  }
+
+  function applyLimits(l) {
+    if (!l) return;
+    Object.assign(App.limits, l);
+    $('#dzLimit').textContent = 'Maks. ' + fmtBytes(l.maxFileBytes);
+    $('#dzRows').textContent = 'Maks. ' + fmt(l.maxRows) + ' baris';
+  }
+
+  function hideBoot() {
+    $('#boot').classList.add('out');
+    setTimeout(() => $('#boot').remove(), 350);
+  }
+
+  async function init() {
+    refreshIcons();
+    startClock();
+    bindEvents();
+    updateUploadButtons();
+    if (typeof XLSX === 'undefined') toast('Library Excel gagal dimuat. Fitur upload tidak tersedia sampai halaman dimuat ulang.', 'error');
+    const token = Store.get();
+    try {
+      const d = await api('getInitialData', token || '');
+      App.info = d;
+      applyLimits(d.limits);
+      $('#appVersion').textContent = 'v' + d.app.version;
+      if (d.session && token) {
+        App.token = token;
+        enterApp(d.session, d.stats, d.statsError);
+      } else {
+        Store.clear();
+        showLogin(d.configured ? (token ? 'Sesi sebelumnya telah berakhir. Silakan login kembali.' : null) : 'Akun administrator belum dikonfigurasi. Hubungi administrator untuk menjalankan initializeAdminAccount().', d.configured ? 'warning' : 'danger');
+      }
+    } catch (err) {
+      setConn('down');
+      showLogin(err.message || 'Tidak dapat terhubung ke server.', 'danger');
+    } finally {
+      hideBoot();
+    }
+    pingConnection();
+    setInterval(pingConnection, 120000);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+  </script>
+</body>
+</html>
