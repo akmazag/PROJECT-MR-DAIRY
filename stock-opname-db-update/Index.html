@@ -788,6 +788,7 @@
                   <option value="notmatched">Not Matched</option>
                   <option value="empty">UOM kosong</option>
                   <option value="diff">Berbeda dari RCV</option>
+                  <option value="manual">Edit manual</option>
                 </select>
                 <select class="select" id="dbSize" aria-label="Jumlah baris per halaman"><option value="10">10 / halaman</option><option value="25" selected>25 / halaman</option><option value="50">50 / halaman</option><option value="100">100 / halaman</option></select>
               </div>
@@ -937,7 +938,7 @@
           <div class="stats stats-3 section-gap" id="resStats"></div>
           <div class="card section-gap">
             <div class="card-head">
-              <div><h3>Item Tidak Ditemukan di RCV (NOT MATCHED)</h3><p>Kolom A tetap diperbarui, kolom B dikosongkan untuk item berikut</p></div>
+              <div><h3>Item Tidak Ditemukan di RCV (NOT MATCHED)</h3><p>Kolom A tetap diperbarui, kolom B dikosongkan kecuali hasil edit manual</p></div>
               <span class="badge badge-danger" id="resNmBadge">0</span>
             </div>
             <div class="card-body">
@@ -1036,9 +1037,9 @@
                 <div class="card-body">
                   <ul class="rules">
                     <li><span class="r-icon"><i data-lucide="check"></i></span><div>Hanya kolom A &amp; B DB ITEM SO yang diubah. Sheet, kolom, dan format lain tidak disentuh.</div></li>
-                    <li><span class="r-icon"><i data-lucide="triangle-alert"></i></span><div>Item yang tidak ada di RCV tetap ditulis di kolom A, kolom B dikosongkan, dan masuk laporan NOT MATCHED.</div></li>
+                    <li><span class="r-icon"><i data-lucide="triangle-alert"></i></span><div>Item yang tidak ada di RCV tetap ditulis di kolom A, kolom B dikosongkan (kecuali hasil edit manual), dan masuk laporan NOT MATCHED.</div></li>
                     <li><span class="r-icon"><i data-lucide="refresh-cw"></i></span><div><b>Sinkronkan dengan RCV</b> (Dashboard) memperbarui kolom B tanpa upload Excel. Item yang tidak punya konversi di RCV tidak diubah.</div></li>
-                    <li><span class="r-icon"><i data-lucide="pencil"></i></span><div>Tombol <b>Edit</b> di tabel dashboard mengubah UOM &gt; Alt UOM satu item. Hasil edit dapat tertimpa oleh sinkronisasi semua item atau upload Excel berikutnya.</div></li>
+                    <li><span class="r-icon"><i data-lucide="pencil"></i></span><div>Tombol <b>Edit</b> di tabel dashboard mengubah UOM &gt; Alt UOM satu item. Hasil edit <b>dipertahankan</b> saat upload Excel dan sinkronisasi. Untuk kembali mengikuti RCV, klik Edit lalu <b>Pakai nilai RCV</b>.</div></li>
                     <li><span class="r-icon"><i data-lucide="layers"></i></span><div>Kategori dari awalan kode: <code>IF</code> Food, <code>IB</code> Beverage, <code>IO</code> Other, <code>IM</code> Merchandise.</div></li>
                     <li><span class="r-icon"><i data-lucide="rotate-ccw"></i></span><div>Jika penulisan gagal, database dikembalikan otomatis ke kondisi sebelum update.</div></li>
                     <li><span class="r-icon"><i data-lucide="lock"></i></span><div>Sesi login berakhir otomatis setelah tidak aktif. Login ulang tidak menghapus file yang sedang dipilih.</div></li>
@@ -1049,7 +1050,7 @@
           </div>
         </section>
       </main>
-      <footer class="footer">STOCK OPNAME DATABASE · <span id="appVersion">v1.1.0</span> · Google Apps Script</footer>
+      <footer class="footer">STOCK OPNAME DATABASE · <span id="appVersion">v1.2.0</span> · Google Apps Script</footer>
     </div>
   </div>
 
@@ -1515,7 +1516,7 @@
         '<td class="c-name">' + esc(r.raw) + '</td>' +
         '<td class="c-name' + (changed ? ' diff' : '') + '">' + esc(r.name) + (r.dup ? '<small class="note">Duplikat dari baris ' + fmt(r.firstRow) + ' — tidak ditulis ulang</small>' : '') + '</td>' +
         '<td class="c-status">' + (r.dup ? '<span class="badge badge-warning"><i data-lucide="copy"></i>DUPLIKAT</span> ' : '') + statusBadge(r.matched) + '</td>' +
-        '<td class="c-conv">' + (r.conv ? esc(r.conv) : '<span class="muted">—</span>') + '</td>' +
+        '<td class="c-conv">' + (r.conv ? esc(r.conv) : '<span class="muted">—</span>') + (r.manual ? '<div style="margin-top:4px">' + manualBadge + '</div>' : '') + '</td>' +
         '</tr>';
     }
   });
@@ -1833,7 +1834,8 @@
   }
 
   const isDiff = (r) => !!r.rcv && r.uom.trim() !== r.rcv;
-  const dbStatusMatch = (r, st) => st === 'all' || (st === 'matched' ? r.matched : st === 'notmatched' ? !r.matched : st === 'empty' ? !r.uom.trim() : isDiff(r));
+  const dbStatusMatch = (r, st) => st === 'all' || (st === 'matched' ? r.matched : st === 'notmatched' ? !r.matched : st === 'empty' ? !r.uom.trim() : st === 'manual' ? r.manual : isDiff(r));
+  const manualBadge = '<span class="badge badge-other"><i data-lucide="pencil"></i>EDIT MANUAL</span>';
   const dbSearchText = (r) => (r.name + ' ' + r.uom).toLowerCase();
 
   const dbTable = new TableCtl({
@@ -1844,7 +1846,7 @@
       '<td class="c-no">' + fmt(no) + '</td>' +
       '<td><span class="badge badge-' + (r.cat === 'none' ? 'muted' : r.cat) + '">' + CATEGORIES[r.cat].label + '</span></td>' +
       '<td class="c-name">' + esc(r.name) + '</td>' +
-      '<td class="c-conv">' + (r.uom ? esc(r.uom) : '<span class="muted">—</span>') + (isDiff(r) ? '<small class="note">' + (r.uom.trim() ? 'Berbeda dari RCV: ' : 'Belum diisi. RCV: ') + esc(r.rcv) + '</small>' : '') + '</td>' +
+      '<td class="c-conv">' + (r.uom ? esc(r.uom) : '<span class="muted">—</span>') + (r.manual ? '<div style="margin-top:4px">' + manualBadge + '</div>' : '') + (isDiff(r) ? '<small class="note">' + (r.uom.trim() ? 'Berbeda dari RCV: ' : 'Belum diisi. RCV: ') + esc(r.rcv) + '</small>' : '') + '</td>' +
       '<td class="c-status">' + statusBadge(r.matched) + '</td>' +
       '<td class="c-act"><button class="btn btn-secondary btn-sm" data-edit="' + r.row + '" aria-label="Edit UOM ' + esc(r.name) + '"><i data-lucide="pencil"></i>Edit</button></td>' +
       '</tr>'
@@ -1874,7 +1876,7 @@
       const d = await api('getDatabaseItems', App.token);
       if (id !== dbRequest || !App.token) return;
       App.db = d.items.map((x) => {
-        const r = { row: x[0], name: x[1], uom: x[2], matched: x[3] === 1, rcv: x[4], cat: categoryOf(x[1]) };
+        const r = { row: x[0], name: x[1], uom: x[2], matched: x[3] === 1, rcv: x[4], manual: x[5] === 1, cat: categoryOf(x[1]) };
         r._s = dbSearchText(r);
         return r;
       });
@@ -1903,19 +1905,24 @@
         return;
       }
       const empties = p.changes.filter((c) => !String(c[2]).trim());
-      const replaced = p.changes.length - empties.length;
-      let mode = 'all';
-      const list = () => mode === 'all' ? p.changes : empties;
+      const auto = p.changes.filter((c) => !c[4]);
+      const manualCount = p.changes.length - auto.length;
+      let mode = 'keep';
+      const list = () => ({ keep: auto, all: p.changes, empty: empties })[mode];
       const paint = (el) => {
         const rows = list();
-        $('.change-list', el).innerHTML = rows.slice(0, 50).map((c) => '<div><b>' + esc(c[1]) + '</b><br>' + (String(c[2]).trim() ? '<del>' + esc(c[2]) + '</del>' : '<span class="muted">(kosong)</span>') + ' → <ins>' + esc(c[3]) + '</ins></div>').join('');
+        $('.change-list', el).innerHTML = rows.slice(0, 50).map((c) => '<div><b>' + esc(c[1]) + '</b>' + (c[4] ? ' ' + manualBadge : '') + '<br>' + (String(c[2]).trim() ? '<del>' + esc(c[2]) + '</del>' : '<span class="muted">(kosong)</span>') + ' → <ins>' + esc(c[3]) + '</ins></div>').join('');
         $('.change-info', el).textContent = 'Daftar perubahan: ' + fmt(rows.length) + ' item' + (rows.length > 50 ? ' (50 pertama ditampilkan)' : '');
+        $('.change-list', el).classList.toggle('hidden', !rows.length);
+        $('.modal-actions .btn:last-child', el).disabled = !rows.length;
+        refreshIcons($('.change-list', el));
       };
       const ok = await Modal.open({
         tone: 'warning', icon: 'refresh-cw', title: 'Sinkronkan dengan RCV', size: 'lg',
         subtitle: 'Kolom UOM > Alt UOM diperbarui dari data sheet RCV saat ini. Nama Item tidak berubah.',
         html: '<div class="mode-list">' +
-          '<label class="mode"><input type="radio" name="syncMode" value="all" checked><span><b>Perbarui semua (' + fmt(p.changes.length) + ' item)</b><small>' + fmt(empties.length) + ' item kosong diisi, ' + fmt(replaced) + ' item yang isinya berbeda diganti, termasuk hasil edit manual.</small></span></label>' +
+          '<label class="mode"><input type="radio" name="syncMode" value="keep" checked><span><b>Perbarui semua (' + fmt(auto.length) + ' item)</b><small>' + fmt(empties.length) + ' item kosong diisi, ' + fmt(auto.length - empties.length) + ' item yang isinya berbeda diganti.' + (manualCount ? ' ' + fmt(manualCount) + ' hasil edit manual dipertahankan.' : '') + '</small></span></label>' +
+          (manualCount ? '<label class="mode"><input type="radio" name="syncMode" value="all"><span><b>Perbarui semua, timpa edit manual (' + fmt(p.changes.length) + ' item)</b><small>' + fmt(manualCount) + ' hasil edit manual ikut diganti dengan data RCV.</small></span></label>' : '') +
           '<label class="mode"><input type="radio" name="syncMode" value="empty"' + (empties.length ? '' : ' disabled') + '><span><b>Isi yang kosong saja (' + fmt(empties.length) + ' item)</b><small>Item yang sudah ada isinya tidak diubah.</small></span></label>' +
           '</div><p class="change-info" style="font-weight:600;margin-bottom:8px"></p><div class="change-list"></div>' +
           '<p class="muted" style="font-size:13px;margin-top:12px">' + fmt(p.notMatched) + ' item tidak ditemukan di RCV; isinya dipertahankan. Snapshot dibuat sebelum perubahan ditulis.</p>',
@@ -1961,6 +1968,7 @@
       tone: 'primary', icon: 'pencil', title: 'Edit UOM > Alt UOM', subtitle: r.name, noFocus: true, size: 'lg',
       html: '<div class="field"><label for="edUom">UOM &gt; Alt UOM</label><textarea class="textarea" id="edUom" maxlength="2000" placeholder="Contoh: 1 dus isi 48 pack | 1 pack isi 120 gr">' + esc(start) + '</textarea></div>' +
         '<div class="rcv-ref"><div><span class="muted">Nilai di RCV:</span> ' + (r.rcv ? '<b>' + esc(r.rcv) + '</b>' : '<span class="muted">' + (r.matched ? 'konversi kosong' : 'item tidak ditemukan') + '</span>') + '</div>' + (r.rcv ? '<button type="button" class="btn btn-secondary btn-sm" id="edUseRcv">Pakai nilai RCV</button>' : '') + '</div>' +
+        '<p class="muted" style="font-size:13px;margin-top:12px">Isi yang disimpan di sini dipertahankan saat upload Excel dan sinkronisasi RCV. Kosongkan atau pakai nilai RCV agar item kembali mengikuti RCV.</p>' +
         '<div id="edAlert" style="margin-top:12px"></div>',
       onMount: (el) => {
         const ta = $('#edUom', el);
@@ -1979,10 +1987,12 @@
             const res = await api('updateItemUom', App.token, { row: r.row, name: r.name, oldValue: r.uom, newValue: value });
             delete drafts[draftKey];
             r.uom = res.uom;
+            const marked = res.manual && !r.manual;
+            r.manual = res.manual;
             r._s = dbSearchText(r);
             renderDb(true);
             if (res.changed) loadStats(true);
-            toast(res.changed ? 'UOM > Alt UOM tersimpan.' : 'Tidak ada perubahan.', res.changed ? 'success' : 'info');
+            toast(res.changed ? 'UOM > Alt UOM tersimpan.' : marked ? 'Ditandai sebagai edit manual.' : 'Tidak ada perubahan.', res.changed || marked ? 'success' : 'info');
             return true;
           } catch (err) {
             if (err.code === 'SESSION_EXPIRED') return true;
@@ -2233,7 +2243,7 @@
     const rows = p.rows.map((r) => {
       const u = uniques[r[2]];
       const raw = String(r[1]);
-      return { row: r[0], raw, name: u[0], matched: u[1] === 1, conv: u[2], firstRow: u[3], dup: r[3] === 1, _s: (r[0] + ' ' + raw + ' ' + u[0]).toLowerCase() };
+      return { row: r[0], raw, name: u[0], matched: u[1] === 1, conv: u[2], manual: u[5] === 1, firstRow: u[3], dup: r[3] === 1, _s: (r[0] + ' ' + raw + ' ' + u[0]).toLowerCase() };
     });
     const counts = { all: rows.length, matched: 0, notmatched: 0, dup: 0 };
     rows.forEach((r) => { if (r.dup) counts.dup++; else if (r.matched) counts.matched++; else counts.notmatched++; });
@@ -2252,6 +2262,7 @@
     $('#previewAlerts').innerHTML =
       '<div class="alert alert-info"><i data-lucide="info"></i><div><b>' + fmt(s.uniqueCount) + ' data item akan di-update</b>' +
       'Kolom A DB ITEM SO mulai baris 3 akan diganti dengan daftar ini (sebelumnya ' + fmt(s.currentDbCount) + ' item), kolom B diisi dari ' + fmt(s.rcvItemCount) + ' item RCV. Database belum berubah sampai Anda menekan <b>Proses Update</b>.</div></div>' +
+      (s.manualKept ? '<div class="alert alert-success"><i data-lucide="pencil"></i><div><b>' + fmt(s.manualKept) + ' hasil edit manual dipertahankan</b>Isi UOM &gt; Alt UOM item tersebut tidak diganti data RCV.</div></div>' : '') +
       (p.warnings.length ? '<div class="alert alert-warning"><i data-lucide="triangle-alert"></i><div><b>Perhatian</b><ul>' + p.warnings.map((w) => '<li>' + esc(w) + '</li>').join('') + '</ul></div></div>' : '');
 
     previewTable.reset();
@@ -2275,6 +2286,7 @@
           '<dt>Item baru (unik)</dt><dd class="num">' + fmt(s.uniqueCount) + '</dd>' +
           '<dt>Matched / Not Matched</dt><dd class="num"><span style="color:var(--success)">' + fmt(s.matched) + '</span> / <span style="color:var(--danger)">' + fmt(s.notMatched) + '</span></dd>' +
           '<dt>Duplikat dilewati</dt><dd class="num">' + fmt(s.duplicateRows) + '</dd>' +
+          '<dt>Edit manual dipertahankan</dt><dd class="num">' + fmt(s.manualKept) + '</dd>' +
         '</dl>' +
         '<div class="alert alert-info" style="margin-top:12px"><i data-lucide="shield-check"></i><div>Snapshot kolom A:B dibuat otomatis sebelum penulisan. Jika terjadi kegagalan, database dikembalikan ke kondisi semula.</div></div>',
       okLabel: 'Ya, Proses Update', okVariant: 'success', okIcon: 'play'
@@ -2385,7 +2397,7 @@
         ['Nama File', r.fileName], ['Waktu Update', r.updatedAt], ['User', r.user],
         ['Total Baris Data (Nama Item)', s.totalProcessed], ['Baris Kosong Dilewati', s.blankRows], ['Baris Duplikat Dilewati', s.duplicateRows],
         ['Total Item Diperbarui (unik)', s.updated], ['Item Sebelum Update', s.previousCount],
-        ['Total Item Matched', s.matched], ['Total Item Not Matched', s.notMatched], ['Matched tanpa konversi', s.matchedNoConversion],
+        ['Total Item Matched', s.matched], ['Total Item Not Matched', s.notMatched], ['Matched tanpa konversi', s.matchedNoConversion], ['Edit manual dipertahankan', s.manualKept],
         ['Durasi Proses (detik)', Math.round(r.durationMs / 10) / 100], [],
         ['Tahapan', 'Durasi (ms)']
       ].concat(r.steps.map((x) => [x.name, x.ms])));
@@ -2393,8 +2405,8 @@
       addSheet(wb, 'Not Matched', nm);
       if (r.preview) {
         const p = r.preview;
-        addSheet(wb, 'Hasil DB ITEM SO', [['No', 'Nama Item', 'UOM > Alt UOM', 'Status RCV', 'Baris Excel Pertama', 'Jumlah Kemunculan']]
-          .concat(p.uniques.map((u, i) => [i + 1, u[0], u[2], u[1] ? 'MATCHED' : 'NOT MATCHED', u[3], u[4]])));
+        addSheet(wb, 'Hasil DB ITEM SO', [['No', 'Nama Item', 'UOM > Alt UOM', 'Status RCV', 'Baris Excel Pertama', 'Jumlah Kemunculan', 'Sumber UOM']]
+          .concat(p.uniques.map((u, i) => [i + 1, u[0], u[2], u[1] ? 'MATCHED' : 'NOT MATCHED', u[3], u[4], u[5] ? 'Edit manual' : u[2] ? 'RCV' : ''])));
         addSheet(wb, 'Detail Excel', [['No', 'Baris Excel', 'Nama Item Excel', 'Nama Item Normalisasi', 'Status RCV', 'Keterangan']]
           .concat(p.rows.map((x, i) => {
             const u = p.uniques[x[2]];

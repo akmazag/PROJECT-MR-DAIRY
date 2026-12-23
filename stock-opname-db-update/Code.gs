@@ -32,7 +32,7 @@
 
 const CONFIG = Object.freeze({
   APP_NAME: 'STOCK OPNAME DATABASE',
-  APP_VERSION: '1.1.0',
+  APP_VERSION: '1.2.0',
 
   /** Opsional. Lebih aman diisi lewat Script Properties → SPREADSHEET_ID. */
   SPREADSHEET_ID: '',
@@ -41,7 +41,8 @@ const CONFIG = Object.freeze({
     DB: 'DB ITEM SO',
     RCV: 'RCV',
     LOG: 'LOG UPDATE',
-    BACKUP: 'BACKUP DB ITEM SO'
+    BACKUP: 'BACKUP DB ITEM SO',
+    MANUAL: 'EDIT MANUAL UOM'
   }),
 
   /** Sheet DB ITEM SO: header baris 1, data mulai baris 3, kolom A & B. */
@@ -67,6 +68,8 @@ const CONFIG = Object.freeze({
     HEADERS: ['Nama Item', 'Jumlah', 'UOM', 'Alt UOM'],
     MAX_FILE_BYTES: 15 * 1024 * 1024
   }),
+
+  MANUAL_HEADERS: ['Nama Item', 'UOM > Alt UOM', 'User', 'Timestamp'],
 
   LOG_HEADERS: [
     'Timestamp', 'User', 'Nama File', 'Total Upload', 'Matched', 'Not Matched', 'Status',
@@ -690,6 +693,72 @@ function analyzeAgainstRcv_(processed, rcv) {
 }
 
 /* ============================================================================
+ *  7B. TANDA EDIT MANUAL
+ *  Isi kolom B yang diedit lewat aplikasi dicatat di sheet tersembunyi. Tanda
+ *  berlaku selama isi DB ITEM SO masih sama dengan catatan; bila isinya sudah
+ *  diganti dengan sengaja (mis. sinkronisasi "timpa edit manual"), tanda gugur.
+ * ==========================================================================*/
+
+/** matchKey → { text, row }. */
+function loadManualEdits_(ss) {
+  const map = Object.create(null);
+  const sh = ss.getSheetByName(CONFIG.SHEETS.MANUAL);
+  if (!sh || sh.getLastRow() < 2) return map;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(function (r, i) {
+    const text = String(r[1]).trim();
+    if (!isBlank_(r[0]) && text) map[matchKey_(normalizeItemName(r[0]))] = { text: text, row: i + 2 };
+  });
+  return map;
+}
+
+function saveManualEdit_(ss, name, text, user) {
+  let sh = ss.getSheetByName(CONFIG.SHEETS.MANUAL);
+  if (!sh) {
+    sh = ss.insertSheet(CONFIG.SHEETS.MANUAL, ss.getNumSheets());
+    sh.getRange(1, 1, 1, CONFIG.MANUAL_HEADERS.length).setValues([CONFIG.MANUAL_HEADERS]).setFontWeight('bold');
+    sh.hideSheet();
+  }
+  const found = loadManualEdits_(ss)[matchKey_(normalizeItemName(name))];
+  const row = found ? found.row : Math.max(sh.getLastRow(), 1) + 1;
+  ensureRows_(sh, row);
+  sh.getRange(row, 1, 1, 4).setValues([[safeCell_(name), safeCell_(text), user, new Date()]]);
+}
+
+function removeManualEdit_(ss, name) {
+  const found = loadManualEdits_(ss)[matchKey_(normalizeItemName(name))];
+  if (found) ss.getSheetByName(CONFIG.SHEETS.MANUAL).getRange(found.row, 1, 1, 4).clearContent();
+}
+
+function isManual_(manual, name, uom) {
+  const m = manual[matchKey_(normalizeItemName(name))];
+  return !!m && m.text === String(uom).trim();
+}
+
+/**
+ * Terapkan hasil edit manual ke hasil analisis upload Excel. Item yang sempat
+ * hilang dari database lalu muncul lagi di file mendapat kembali hasil editnya.
+ */
+function applyManualEdits_(ss, processed, analysis, currentItems) {
+  const manual = loadManualEdits_(ss);
+  const inDb = Object.create(null);
+  currentItems.forEach(function (r) {
+    const key = matchKey_(normalizeItemName(r[0]));
+    inDb[key] = inDb[key] || isManual_(manual, r[0], r[1]);
+  });
+  let kept = 0;
+  analysis.uniques.forEach(function (u, i) {
+    const key = processed.uniques[i].key;
+    u.manual = !!manual[key] && inDb[key] !== false;
+    if (u.manual) {
+      u.text = manual[key].text;
+      kept++;
+    }
+  });
+  analysis.manualKept = kept;
+  analysis.matchedNoConversion = analysis.uniques.filter(function (u) { return u.matched && !u.text; }).length;
+}
+
+/* ============================================================================
  *  8. PREVIEW
  * ==========================================================================*/
 
@@ -707,6 +776,7 @@ function previewUpdate(token, payload) {
     const analysis = analyzeAgainstRcv_(processed, rcv);
     const currentItems = readDbItems_(dbSheet);
     const currentDb = currentItems.length;
+    applyManualEdits_(ss, processed, analysis, currentItems);
     const newUom = Object.create(null);
     processed.uniques.forEach(function (u, i) { newUom[u.key] = analysis.uniques[i].text; });
     let overwritten = 0;
@@ -728,7 +798,7 @@ function previewUpdate(token, payload) {
       warnings.push(fmtNum_(processed.stats.duplicateRows) + ' baris duplikat terdeteksi (' + fmtNum_(processed.stats.duplicateItems) + ' item). Hanya kemunculan pertama yang ditulis ke database.');
     }
     if (overwritten || cleared) {
-      warnings.push('Isi UOM > Alt UOM yang sudah ada (termasuk hasil edit manual) akan berubah: ' + fmtNum_(overwritten) + ' item diganti data RCV, ' + fmtNum_(cleared) + ' item dikosongkan karena tidak punya konversi di RCV.');
+      warnings.push('Isi UOM > Alt UOM lama yang bukan hasil edit lewat aplikasi akan berubah: ' + fmtNum_(overwritten) + ' item diganti data RCV, ' + fmtNum_(cleared) + ' item dikosongkan karena tidak punya konversi di RCV.');
     }
     if (analysis.matchedNoConversion) {
       warnings.push(fmtNum_(analysis.matchedNoConversion) + ' item ditemukan di RCV tetapi CONVERT dan Uom_convert kosong; kolom B akan dikosongkan untuk item tersebut.');
@@ -749,11 +819,12 @@ function previewUpdate(token, payload) {
         notMatched: analysis.notMatched,
         matchedNoConversion: analysis.matchedNoConversion,
         currentDbCount: currentDb,
+        manualKept: analysis.manualKept,
         rcvItemCount: rcv.itemCount,
         rcvRowCount: rcv.totalRows
       },
-      // uniques: [nama normalisasi, matched(1/0), teks UOM > Alt UOM, baris pertama, jumlah kemunculan]
-      uniques: analysis.uniques.map(function (u) { return [u.name, u.matched ? 1 : 0, u.text, u.firstRow, u.occurrences]; }),
+      // uniques: [nama normalisasi, matched(1/0), teks UOM > Alt UOM, baris pertama, jumlah kemunculan, edit manual(1/0)]
+      uniques: analysis.uniques.map(function (u) { return [u.name, u.matched ? 1 : 0, u.text, u.firstRow, u.occurrences, u.manual ? 1 : 0]; }),
       // rows: [baris Excel, nama asli, index unik, duplikat(1/0)]
       rows: processed.entries.map(function (e) { return [e.row, e.raw, e.u, e.dup ? 1 : 0]; })
     };
@@ -941,6 +1012,7 @@ function executeDatabaseUpdate(token, payload) {
       throw appError_('PREVIEW_MISMATCH', 'Data yang dikirim berbeda dengan hasil preview. Silakan lakukan Preview Data ulang.');
     }
     analysis = analyzeAgainstRcv_(processed, rcv);
+    applyManualEdits_(ss, processed, analysis, readDbItems_(dbSheet));
     const values = analysis.uniques.map(function (u) { return [safeCell_(u.name), safeCell_(u.text)]; });
     steps.push({ name: 'Normalisasi, deduplikasi & pencocokan RCV', ms: Date.now() - t });
 
@@ -963,7 +1035,7 @@ function executeDatabaseUpdate(token, payload) {
       duplicates: processed.stats.duplicateRows,
       blanks: processed.stats.blankRows,
       durationSec: durationMs / 1000,
-      note: 'Item lama: ' + write.previousCount + ' → item baru: ' + values.length
+      note: 'Item lama: ' + write.previousCount + ' → item baru: ' + values.length + '. Edit manual dipertahankan: ' + analysis.manualKept
     });
     steps.push({ name: 'Mencatat LOG UPDATE', ms: Date.now() - t });
 
@@ -981,6 +1053,7 @@ function executeDatabaseUpdate(token, payload) {
         matched: analysis.matched,
         notMatched: analysis.notMatched,
         matchedNoConversion: analysis.matchedNoConversion,
+        manualKept: analysis.manualKept,
         duplicateRows: processed.stats.duplicateRows,
         blankRows: processed.stats.blankRows,
         previousCount: write.previousCount
@@ -1085,17 +1158,18 @@ function readDbRows_(sheet) {
     .filter(function (r) { return !isBlank_(r.name); });
 }
 
-/** Daftar item untuk tabel dashboard. items: [baris, nama, UOM > Alt UOM, matched(1/0), teks RCV]. */
+/** Daftar item untuk tabel dashboard. items: [baris, nama, UOM > Alt UOM, matched(1/0), teks RCV, edit manual(1/0)]. */
 function getDatabaseItems(token) {
   return run_(function () {
     requireSession_(token);
     const ss = getSpreadsheet_();
     const rows = readDbRows_(getDbSheet_(ss));
     const rcv = getRCVMapping_(ss);
+    const manual = loadManualEdits_(ss);
     return {
       items: rows.map(function (r) {
         const e = rcv.map[matchKey_(normalizeItemName(r.name))];
-        return [r.row, r.name, r.uom, e ? 1 : 0, e ? e.text : ''];
+        return [r.row, r.name, r.uom, e ? 1 : 0, e ? e.text : '', isManual_(manual, r.name, r.uom) ? 1 : 0];
       }),
       loadedAt: formatDate_(new Date())
     };
@@ -1109,6 +1183,7 @@ function getDatabaseItems(token) {
 function computeRcvSync_(ss, dbSheet) {
   const rows = readDbRows_(dbSheet);
   const rcv = getRCVMapping_(ss);
+  const manual = loadManualEdits_(ss);
   const changes = [];
   let matched = 0;
   let kept = 0;
@@ -1119,7 +1194,7 @@ function computeRcvSync_(ss, dbSheet) {
       if (r.uom.trim()) kept++;
       return;
     }
-    if (r.uom.trim() !== e.text) changes.push({ row: r.row, name: r.name, old: r.uom, text: e.text });
+    if (r.uom.trim() !== e.text) changes.push({ row: r.row, name: r.name, old: r.uom, text: e.text, manual: isManual_(manual, r.name, r.uom) });
   });
   return {
     changes: changes,
@@ -1143,7 +1218,7 @@ function previewRcvSync(token) {
       notMatched: c.notMatched,
       kept: c.kept,
       fingerprint: c.fingerprint,
-      changes: c.changes.map(function (x) { return [x.row, x.name, x.old, x.text]; })
+      changes: c.changes.map(function (x) { return [x.row, x.name, x.old, x.text, x.manual ? 1 : 0]; })
     };
   });
 }
@@ -1208,21 +1283,24 @@ function tryLog_(ss, record) {
 
 /**
  * Perbarui kolom B DB ITEM SO dari RCV tanpa upload Excel.
- * options: { mode: 'all' | 'empty', fingerprint }
- *   all   → semua item yang punya konversi di RCV disamakan dengan RCV
+ * options: { mode: 'keep' | 'all' | 'empty', fingerprint }
+ *   keep  → semua item disamakan dengan RCV, kecuali hasil edit manual
+ *   all   → semua item disamakan dengan RCV, hasil edit manual ikut ditimpa
  *   empty → hanya mengisi item yang kolom B-nya masih kosong
  */
 function executeRcvSync(token, options) {
   return runLocked_(token, function (session, ss) {
     const t0 = Date.now();
     const mode = options && options.mode;
-    if (mode !== 'all' && mode !== 'empty') throw appError_('INVALID_INPUT', 'Mode sinkronisasi tidak dikenal.');
+    if (['keep', 'all', 'empty'].indexOf(mode) < 0) throw appError_('INVALID_INPUT', 'Mode sinkronisasi tidak dikenal.');
     const sheet = getDbSheet_(ss);
     const c = computeRcvSync_(ss, sheet);
     if (options.fingerprint !== c.fingerprint) {
       throw appError_('DATA_CHANGED', 'Data DB ITEM SO atau RCV berubah sejak pratinjau dibuat. Buka kembali Sinkronkan dengan RCV untuk melihat perubahan terbaru.');
     }
-    const changes = mode === 'all' ? c.changes : c.changes.filter(function (x) { return !x.old.trim(); });
+    const changes = c.changes.filter(function (x) {
+      return mode === 'all' || (mode === 'keep' ? !x.manual : !x.old.trim());
+    });
     const base = { timestamp: new Date(), user: sessionLabel_(session), fileName: 'Sinkronisasi RCV', totalUpload: '', matched: c.matched, notMatched: c.notMatched, unique: changes.length, duplicates: '', blanks: '' };
     if (changes.length) {
       try {
@@ -1237,7 +1315,7 @@ function executeRcvSync(token, options) {
       tryLog_(ss, Object.assign({}, base, {
         status: CONFIG.STATUS.SYNC,
         durationSec: (Date.now() - t0) / 1000,
-        note: (mode === 'all' ? 'Semua item disamakan dengan RCV' : 'Hanya mengisi UOM yang kosong') + '. Kolom B berubah: ' + changes.length + ' item'
+        note: ({ keep: 'Disamakan dengan RCV, edit manual dipertahankan', all: 'Semua item disamakan dengan RCV, termasuk edit manual', empty: 'Hanya mengisi UOM yang kosong' })[mode] + '. Kolom B berubah: ' + changes.length + ' item'
       }));
     }
     return { updated: changes.length, matched: c.matched, notMatched: c.notMatched, durationMs: Date.now() - t0 };
@@ -1246,6 +1324,8 @@ function executeRcvSync(token, options) {
 
 /**
  * Edit manual kolom UOM > Alt UOM satu item.
+ * Isi yang berbeda dari RCV ditandai sebagai edit manual (juga bila disimpan tanpa
+ * perubahan); isi kosong atau sama dengan RCV kembali mengikuti RCV.
  * input: { row, name, oldValue, newValue } — name & oldValue memastikan baris belum diubah pihak lain.
  */
 function updateItemUom(token, input) {
@@ -1263,6 +1343,16 @@ function updateItemUom(token, input) {
     if (String(current[0]) !== String(input.name) || old !== String(input.oldValue || '')) {
       throw appError_('DATA_CHANGED', 'Item ini sudah berubah di database sejak halaman dimuat. Muat ulang data lalu coba lagi.');
     }
+    let rcvText = '';
+    try {
+      const e = getRCVMapping_(ss).map[matchKey_(normalizeItemName(current[0]))];
+      rcvText = e ? e.text : '';
+    } catch (e) {
+      console.warn('[EDIT] RCV tidak dapat dibaca: ' + e.message);
+    }
+    const isManual = !!text && text !== rcvText;
+    // Tanda ditulis lebih dulu: bila penulisan sel gagal, tanda tidak berlaku karena isinya berbeda.
+    if (isManual) saveManualEdit_(ss, String(current[0]), text, sessionLabel_(session));
     if (text !== old) {
       const cell = sheet.getRange(row, CONFIG.DB.COL_UOM, 1, 1);
       const original = cell.getFormulas()[0][0] || restoreCell_(current[1]);
@@ -1279,7 +1369,8 @@ function updateItemUom(token, input) {
         note: 'Baris ' + row + ' ' + input.name + ': "' + old + '" → "' + text + '"'
       });
     }
-    return { row: row, name: String(current[0]), uom: text, changed: text !== old };
+    if (!isManual) removeManualEdit_(ss, String(current[0]));
+    return { row: row, name: String(current[0]), uom: text, changed: text !== old, manual: isManual };
   });
 }
 

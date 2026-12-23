@@ -42,14 +42,16 @@ Tidak ada layanan lanjutan (Advanced Services) yang perlu diaktifkan. Setelah me
 - **Duplikat.** Template memuat satu baris per UOM, jadi nama yang sama muncul berkali-kali. Database menyimpan satu baris per item (kemunculan pertama).
 - **Normalisasi.** Trim, lalu hapus spasi tepat setelah kode `[...]` di awal nama. Tanda `]` lain di tengah nama tidak disentuh.
 - **Pencocokan RCV.** Nama lengkap setelah normalisasi; beda huruf besar/kecil dan spasi ganda diabaikan. Kode sama tetapi nama berbeda = NOT MATCHED.
-- **Upload Excel menulis ulang seluruh kolom B**, termasuk hasil edit manual. Item NOT MATCHED dikosongkan. Preview menampilkan jumlah isi lama yang akan berubah.
+- **Upload Excel menulis ulang kolom B dari RCV, kecuali hasil edit manual.** Item NOT MATCHED tanpa edit manual dikosongkan. Preview menampilkan jumlah edit yang dipertahankan dan isi lama yang akan berubah.
+- **Yang dihitung sebagai edit manual** hanya isi yang disimpan lewat tombol *Edit* di aplikasi. Isi yang diketik langsung di Google Sheets tidak dikenali; untuk melindunginya, klik *Edit* lalu *Simpan* tanpa mengubah isinya.
+- **Mengembalikan item agar mengikuti RCV:** *Edit → Pakai nilai RCV → Simpan*, atau simpan dalam keadaan kosong.
 - **Baris 1–2 dan kolom C dst. tidak disentuh.** Bila kolom C dst. berisi data manual per item, posisinya tidak ikut bergeser dengan kolom A.
-- **Sheet yang dibuat otomatis:** `LOG UPDATE` dan `BACKUP DB ITEM SO` (tersembunyi, hanya menyimpan satu snapshot terakhir). Backup dapat dimatikan lewat `CONFIG.ENABLE_PERSISTENT_BACKUP`.
+- **Sheet yang dibuat otomatis:** `LOG UPDATE`, `EDIT MANUAL UOM` (tersembunyi, daftar hasil edit manual; jangan dihapus), dan `BACKUP DB ITEM SO` (tersembunyi, hanya menyimpan satu snapshot terakhir). Backup dapat dimatikan lewat `CONFIG.ENABLE_PERSISTENT_BACKUP`.
 
 ### Fitur dashboard (tanpa upload Excel)
 
 - **Filter kategori** dari awalan kode: `IF` Food, `IB` Beverage, `IO` Other, `IM` Merchandise. Kode lain masuk tab *Tanpa Kategori*, yang hanya muncul bila ada isinya.
-- **Sinkronkan dengan RCV** memperbarui kolom B saja. Pilihannya: *Perbarui semua* (termasuk mengganti hasil edit manual) atau *Isi yang kosong saja*. Item tanpa konversi di RCV tidak diubah. Snapshot dibuat sebelum penulisan.
+- **Sinkronkan dengan RCV** memperbarui kolom B saja. Pilihannya: *Perbarui semua* (edit manual dipertahankan), *Perbarui semua, timpa edit manual* (muncul bila ada edit manual), atau *Isi yang kosong saja*. Item tanpa konversi di RCV tidak diubah. Snapshot dibuat sebelum penulisan.
 - **Edit** mengubah UOM > Alt UOM satu item. Ditolak bila baris sudah diubah orang lain sejak halaman dimuat. Nilai lama dan baru dicatat di `LOG UPDATE`; tidak membuat snapshot.
 - Kartu **Matched / Not Matched** dihitung langsung dari isi DB ITEM SO terhadap RCV saat ini.
 
@@ -73,6 +75,7 @@ Uji pada **salinan** spreadsheet terlebih dahulu (arahkan `SPREADSHEET_ID` ke sa
 - [ ] Dashboard: jumlah tiap kategori benar dan tombol filter menampilkan awalan kode yang sesuai
 - [ ] Ubah satu nilai di RCV → Sinkronkan dengan RCV → hanya item itu yang ada di daftar perubahan, lalu kolom B ikut berubah
 - [ ] Edit UOM > Alt UOM satu item → tersimpan di sheet dan tercatat EDIT MANUAL di riwayat
+- [ ] Edit satu item, lalu upload Excel → isi hasil edit tetap ada, item lain mengikuti RCV
 - [ ] Buka dari HP: menu drawer, tabel dapat digeser, tombol modal terjangkau
 
 ## 4. Contoh hasil
